@@ -1,0 +1,59 @@
+{% extends "site.html" %}
+
+{% block title %}Data analyst at Vyapar, Gangadhar Allam{% endblock %}
+{% block meta_description %}What Gangadhar Allam worked on as a data analyst at Vyapar: upgrade attribution, sales lead quality and experiment design.{% endblock %}
+
+{% block content %}
+<article class="prose" data-section="experience-vyapar" data-order="1">
+    <h1>Data analyst at Vyapar</h1>
+    <p class="lede">
+        From September to December 2026 I worked with the team that sells upgrades to existing customers: higher plans,
+        longer licences and extra devices.
+    </p>
+    <p class="meta">
+        BigQuery SQL, Mixpanel, Redash, Excel. Bengaluru. I’ve left out revenue, conversion rates and lead volumes
+        because they’re Vyapar’s to share.
+    </p>
+
+    <h2>Which upgrades came from sales calls?</h2>
+    <p>
+        Upgrades with a sales lead attached were credited to the sales team by default, even if the merchant had
+        upgraded without speaking to anyone. That affected both the channel reports and the sales incentives.
+    </p>
+    <p>
+        For every upgrade across 26 lead sources, I put three times in order: when the lead was created, when an agent
+        first called, and when the merchant paid. Most upgrades did follow a connected call. But 2.4% had been credited
+        to sales when the merchant paid before any agent called. Those now count as self-serve, and I built Redash
+        reports to track the split across all 26 sources.
+    </p>
+
+    <h2>Sending sales fewer, better leads</h2>
+    <p>
+        A few in-app triggers were sending the sales team a lot of leads that rarely upgraded. In Mixpanel I could see
+        that merchants who clicked once and left almost never did. Those who took the next step, or used the feature
+        three or more times, were more likely to.
+    </p>
+    <p>
+        I couldn’t test this by switching off one trigger, because another would pick up the same merchants the next
+        day. So I used past data to estimate what tighter rules would do. They would cut leads from those triggers by
+        about 40% and lose a few upgrades a month. I took that trade-off to the growth and sales managers, and the new
+        rules went live.
+    </p>
+
+    <h2>Other work</h2>
+    <ul>
+        <li>
+            Designed a WhatsApp A/B test for leads who hadn’t upgraded. I balanced the two groups by plan, lead age and
+            source, and tracked opt-outs and order value as well as upgrades.
+        </li>
+        <li>
+            Compared past leads by the devices they had logged in from. Mac-only leads converted at a rate 40% higher
+            than leads with no Apple device, so I proposed sending Mac and iPhone leads to senior agents.
+        </li>
+        <li>Documented four lead workflows and 62 lead sources, so the team had one place to check the rules.</li>
+        <li>Prepared training and test data for more than 12 data science requests.</li>
+    </ul>
+
+    <p class="more"><a href="/">Home</a></p>
+</article>
+{% endblock %}

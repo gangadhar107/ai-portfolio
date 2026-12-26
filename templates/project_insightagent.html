@@ -1,0 +1,78 @@
+{% extends "site.html" %}
+
+{% block title %}InsightAgent, Gangadhar Allam{% endblock %}
+{% block meta_description %}A prototype that answers plain-English questions about a database, and what it would take to use it inside a company.{% endblock %}
+
+{% block content %}
+<article class="prose" data-section="case-insightagent" data-order="1">
+    <h1>InsightAgent</h1>
+    <p class="lede">
+        Ask a database a question in plain English and get back the number, the SQL behind it, and a chart when one
+        helps. It’s a prototype built on a small sample database, not a production system.
+    </p>
+    <p class="meta">
+        Python, PostgreSQL, Claude, Gemini embeddings, Streamlit.
+        <a href="https://github.com/gangadhar107/InsightAgent">Code on GitHub</a>
+    </p>
+
+    <h2>The problem</h2>
+    <p>
+        A dashboard answers the questions someone predicted when they built it. Everything else becomes a request to an
+        analyst, even a one-off that nobody will ask again. InsightAgent writes the query for those on the spot.
+    </p>
+
+    <h2>How it works</h2>
+    <p>
+        A language model is good at turning a question into SQL, but it can be confidently wrong. These checks sit
+        around it:
+    </p>
+    <ul>
+        <li>If the question is too vague, such as “What’s our revenue?”, it asks one question back.</li>
+        <li>Total revenue, active customers and average payment use SQL I wrote by hand, so their definitions don’t drift.</li>
+        <li>Every query must be a single read-only query on real tables, and can’t return contact details.</li>
+        <li>PostgreSQL estimates the cost first, and very expensive queries are blocked.</li>
+        <li>For SQL the model wrote, a second model call checks whether the result answers the question.</li>
+    </ul>
+
+    <h2>Finding tables the question doesn’t mention</h2>
+    <p>
+        “Which film category made the most revenue?” needs the rental and inventory tables, but mentions neither.
+        Matching the question to table descriptions kept missing them. Now the agent also follows the database’s
+        foreign keys, and adds a table only when it connects two that were already found.
+    </p>
+
+    <h2>Test results</h2>
+    <p>
+        I wrote 12 test questions and checked the answers by hand. The agent got all 12 right. On the eight where it had
+        to find the tables itself, it found the full set for seven. The eighth answer was correct only because the model
+        already knew the sample database.
+    </p>
+    <p>
+        That’s a small test on a well-known sample database, and some of the same questions appear as examples in my
+        prompts. I can’t tell from it how accurate the agent would be on a company’s data.
+    </p>
+
+    <h2>What it would take inside a company</h2>
+    <p>
+        A company has many teams, each with its own tables and its own meaning for words like “active”. The model can’t
+        guess those. I would start with one team and ask its analysts, who already know the answers, to supply:
+    </p>
+    <ul>
+        <li>what one row in each table means, and how the tables join</li>
+        <li>how each metric is defined, and who settles a disagreement about it</li>
+        <li>questions in the words people really use, including the vague ones</li>
+        <li>trusted SQL for those questions, with the results on a fixed copy of the data</li>
+        <li>who may see what, and how slow or costly a query can be</li>
+    </ul>
+    <p>
+        Then I would score the tables, the metric, the result, the privacy rules and the cost separately. One overall
+        accuracy number would hide which step failed.
+    </p>
+    <p>
+        The current version isn’t ready for that. It knows one database and three fixed metrics, and it has no per-person
+        access. Those are the first things I would change.
+    </p>
+
+    <p class="more"><a href="/projects">All projects</a></p>
+</article>
+{% endblock %}

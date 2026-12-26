@@ -12,6 +12,9 @@
     "routes": [
         {
             "src": "/static/(.*)",
+            "headers": {
+                "X-Content-Type-Options": "nosniff"
+            },
             "dest": "/static/$1"
         },
         {

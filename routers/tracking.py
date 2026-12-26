@@ -1,62 +1,37 @@
 """
 Tracking Router — Phase 2 + Security (Phase 5)
 Handles ref code generation, visit logging, admin panel, and dashboard.
-Includes rate limiting and input validation.
+Login, sessions and rate limits live in security.py.
 """
 
 import os
 import re
 import json
 import html
-import hmac
-import hashlib
 import secrets
 import string
-import smtplib
 import urllib.request as urlrequest
 import urllib.parse as urlparse
-from collections import defaultdict
-from email.mime.text import MIMEText
-from datetime import datetime, timedelta
-from fastapi import APIRouter, Request, Form, HTTPException, Depends
+from datetime import date, datetime, timedelta, timezone
+from fastapi import APIRouter, Request, Form, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
-from pydantic import BaseModel
+import security
 from database import get_cursor
-
-
-# ─── Rate Limiter (in-memory) ───
-# Key: (client_ip, ref_code) → last_logged_time
-# Deduplicate rapid reloads per IP per ref code
-_rate_limit_store: dict[tuple, list[datetime]] = {}
-RATE_LIMIT_WINDOW = timedelta(seconds=60)
-MAX_VISITS_PER_WINDOW = 5
-
-def _is_rate_limited(ip: str, ref_code: str) -> bool:
-    """Check if this IP+ref_code combo was logged very recently."""
-    key = (ip, ref_code)
-    now = datetime.now()
-
-    window_start = now - RATE_LIMIT_WINDOW
-    times = _rate_limit_store.get(key, [])
-    times = [t for t in times if t >= window_start]
-    if len(times) >= MAX_VISITS_PER_WINDOW:
-        _rate_limit_store[key] = times
-        return True
-    times.append(now)
-    _rate_limit_store[key] = times
-    return False
+from security import (
+    LOGIN_WINDOW_MINUTES, check_password, finish_login, get_client_ip, is_logged_in,
+    send_owner_email, set_owner_cookie, set_session_cookie, start_login,
+)
 
 
 # ─── Input Validation ───
 
-def _sanitize(text: str, max_length: int = 200) -> str:
-    """Sanitize and truncate user input."""
-    if not text:
-        return text
-    text = text.strip()[:max_length]
-    text = html.escape(text)
-    return text
+def _clean(text: str, max_length: int = 200) -> str:
+    """
+    Trim user input. It's stored as typed, and pages escape it when they show it.
+    Older rows were stored already escaped, so html.unescape() is used when reading.
+    """
+    return text.strip()[:max_length] if text else text
 
 def _validate_application_input(company: str, position: str):
     """Validate required fields for application submission."""
@@ -69,42 +44,33 @@ def _validate_application_input(company: str, position: str):
     if len(position) > 200:
         raise HTTPException(status_code=400, detail="Position too long (max 200 chars)")
 
-V12_OUTREACH_CHANNELS = {"cold_founder_email", "hr_email", "linkedin_dm", "portal_apply", "referral"}
+def _validate_date(value: str, field: str) -> str:
+    """Accept only a real calendar date near the present, as YYYY-MM-DD."""
+    try:
+        parsed = date.fromisoformat(value)
+    except ValueError:
+        parsed = None
+    if parsed is None or not 2000 <= parsed.year <= 2100:
+        raise HTTPException(status_code=400, detail=f"{field} must be a real date (YYYY-MM-DD)")
+    return parsed.isoformat()
+
+V12_OUTREACH_CHANNELS = {"cold_founder_email", "hr_email", "linkedin_dm", "linkedin_job", "portal_apply", "referral"}
+# Only these involve a person. For the emails, the channel already says who.
+CONTACT_CHANNELS = {"cold_founder_email", "hr_email", "linkedin_dm", "referral"}
+CONTACT_ROLE_BY_CHANNEL = {"cold_founder_email": "founder", "hr_email": "hr"}
 V12_CONTACT_PERSONS = {"founder", "hr", "hiring_manager", "unknown"}
-V12_ROLE_CATEGORIES = {"data_analyst", "apm", "founders_office", "ai_engineer", "business_analyst", "other"}
+V12_ROLE_CATEGORIES = {"product_analyst", "data_analyst", "apm", "founders_office", "ai_engineer", "business_analyst", "other"}
 V12_FOLLOW_UP_RESPONSES = {"no_response", "positive", "negative", "interview_scheduled"}
-VISIT_SOURCES = {"email_click", "direct", "linkedin", "unknown"}
+
+MAX_CONTEXT_CHARS = 30_000
 
 router = APIRouter()
 templates = Jinja2Templates(directory="templates")
 
-DASHBOARD_PASSWORD = os.getenv("DASHBOARD_PASSWORD", "changeme")
-
-# ─── Session Token (replaces storing plaintext password in cookie) ───
-# HMAC-sign the password so the cookie never contains the actual password.
-# Same password always produces the same token, so sessions survive restarts.
-SESSION_SECRET_KEY = os.getenv("SESSION_SECRET_KEY", "")
-if not SESSION_SECRET_KEY:
-    raise RuntimeError(
-        "SESSION_SECRET_KEY is not set. "
-        "Generate one with: python -c \"import secrets; print(secrets.token_hex(32))\" "
-        "and add it to your .env file."
-    )
-SESSION_TOKEN = hmac.new(
-    key=SESSION_SECRET_KEY.encode(),
-    msg=DASHBOARD_PASSWORD.encode(),
-    digestmod=hashlib.sha256
-).hexdigest()
-
 BASE_URL = os.getenv("BASE_URL", "http://127.0.0.1:8000")
-NOTIFICATION_EMAIL = os.getenv("NOTIFICATION_EMAIL", "")
-NOTIFICATION_EMAIL_PASSWORD = os.getenv("NOTIFICATION_EMAIL_PASSWORD", "")
 
-def get_client_ip(request: Request) -> str:
-    forwarded = request.headers.get("X-Forwarded-For")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
-    return request.client.host if request.client else "unknown"
+LOGIN_REDIRECTS = re.compile(r"/(admin|admin/resume|dashboard|visitors|insights|admin/context/[0-9]+)")
+
 
 def _is_internal_visit(request: Request) -> bool:
     excluded = [ip.strip() for ip in os.getenv("EXCLUDED_IPS", "").split(",") if ip.strip()]
@@ -176,15 +142,6 @@ def _fire_ga4_recruiter_visit_event(
         print(f"[GA4] Event error: {e}")
 
 
-# ─── Auth Middleware ───
-
-def verify_password(password: str):
-    """Timing-safe password check for admin/dashboard routes."""
-    if not hmac.compare_digest(password, DASHBOARD_PASSWORD):
-        raise HTTPException(status_code=403, detail="Access denied")
-    return True
-
-
 # ─── Core Functions ───
 
 def generate_ref_code() -> str:
@@ -217,8 +174,7 @@ def save_application(company_name: str, position: str, person_name: str = None,
     Inserts into both applications and ref_codes tables in sequence.
     Returns dict with application details and generated ref link.
     """
-    ref_code = generate_ref_code()
-    applied_date = date_applied or datetime.now().strftime('%Y-%m-%d')
+    applied_date = _validate_date(date_applied, "Date applied") if date_applied else date.today().isoformat()
 
     if outreach_channel and outreach_channel not in V12_OUTREACH_CHANNELS:
         raise HTTPException(status_code=400, detail="Invalid outreach_channel value")
@@ -228,8 +184,10 @@ def save_application(company_name: str, position: str, person_name: str = None,
         raise HTTPException(status_code=400, detail="Invalid role_category value")
     if follow_up_response and follow_up_response not in V12_FOLLOW_UP_RESPONSES:
         raise HTTPException(status_code=400, detail="Invalid follow_up_response value")
-    if follow_up_date and not re.match(r"^\d{4}-\d{2}-\d{2}$", follow_up_date):
-        raise HTTPException(status_code=400, detail="Invalid follow_up_date format (YYYY-MM-DD)")
+    if follow_up_date:
+        follow_up_date = _validate_date(follow_up_date, "Follow-up date")
+
+    ref_code = generate_ref_code()
     
     with get_cursor() as cur:
         # Insert application
@@ -273,156 +231,75 @@ def save_application(company_name: str, position: str, person_name: str = None,
     }
 
 
-def _derive_visit_source(request: Request, utm_source: str | None, utm_medium: str | None) -> str:
-    if utm_medium:
-        m = utm_medium.strip().lower()
-        if "email" in m:
-            return "email_click"
-    if utm_source:
-        s = utm_source.strip().lower()
-        if s == "linkedin":
-            return "linkedin"
-
-    referer = request.headers.get("referer") if request else None
-    if referer and "linkedin.com" in referer.lower():
+def _derive_visit_source(referrer_host: str | None, utm_source: str | None, utm_medium: str | None) -> str:
+    if utm_medium and "email" in utm_medium.lower():
+        return "email_click"
+    if (utm_source or "").lower() == "linkedin" or "linkedin." in (referrer_host or ""):
         return "linkedin"
-    if not referer:
-        return "direct"
-    return "unknown"
+    return "unknown" if referrer_host else "direct"
 
 
-def log_visit(ref_code: str, request: Request = None) -> str | None:
+def log_visit(ref_code: str, request: Request, *, visit_token: str, referrer_host: str | None,
+              utm_source: str, utm_medium: str) -> None:
     """
-    Log a portfolio visit for a given ref code.
-    Silently ignores invalid/non-existent ref codes — no errors, no fake rows.
-    Returns a per-visit token if a row was inserted, else None.
+    Keep one visits row per browser session that came from an application link.
+    Called by /collect on every send, which keeps time_on_site up to date.
     """
-    if not request:
-        return None
-    if _is_internal_visit(request):
-        return None
-
     try:
         with get_cursor() as cur:
             cur.execute(
-                "SELECT id, is_active FROM ref_codes WHERE ref_code = %s",
+                "SELECT COUNT(*) AS cnt FROM visits WHERE ref_code = %s AND NOT is_internal",
                 (ref_code,)
             )
-            ref_record = cur.fetchone()
-
-            if ref_record is None or not ref_record["is_active"]:
-                return None
-
-            client_ip = get_client_ip(request)
-            if _is_rate_limited(client_ip, ref_code):
-                return None
-
-            utm_source = request.query_params.get("utm_source")
-            utm_medium = request.query_params.get("utm_medium")
-            if utm_source:
-                utm_source = _sanitize(utm_source, 100)
-            if utm_medium:
-                utm_medium = _sanitize(utm_medium, 100)
-
-            visit_source = _derive_visit_source(request, utm_source, utm_medium)
-            if visit_source not in VISIT_SOURCES:
-                visit_source = "unknown"
-
-            cur.execute(
-                "SELECT COUNT(*) as cnt FROM visits WHERE ref_code = %s",
-                (ref_code,)
-            )
-            cnt = cur.fetchone()["cnt"]
-            visit_count = cnt + 1
-            is_return_visit = cnt > 0
-
-            country = None
-            visit_token = secrets.token_urlsafe(16)
-
+            earlier_visits = cur.fetchone()["cnt"]
+            visit_source = _derive_visit_source(referrer_host, utm_source, utm_medium)
             cur.execute(
                 """INSERT INTO visits (
-                        ref_code, visit_count, country,
-                        visit_token, is_return_visit, visit_source,
-                        utm_source, utm_medium
+                        ref_code, visit_count, visit_token, is_return_visit,
+                        visit_source, utm_source, utm_medium
                    )
-                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
+                   VALUES (%s, %s, %s, %s, %s, %s, %s)
+                   ON CONFLICT (visit_token) DO NOTHING
+                   RETURNING id""",
                 (
-                    ref_code, visit_count, country,
-                    visit_token, is_return_visit, visit_source,
-                    utm_source or None, utm_medium or None
+                    ref_code, earlier_visits + 1, visit_token, earlier_visits > 0,
+                    visit_source, _clean(utm_source, 100) or None, _clean(utm_medium, 100) or None
                 )
             )
-
-            if visit_count == 1:
-                _send_first_visit_notification(ref_code)
-
-            try:
-                from routers.intelligence import clear_insights_cache
-                clear_insights_cache()
-            except Exception:
-                pass
-
-            cur.execute("""
-                SELECT a.company_name, a.position
-                FROM applications a
-                JOIN ref_codes rc ON rc.application_id = a.id
-                WHERE rc.ref_code = %s
-            """, (ref_code,))
+            is_new = cur.fetchone() is not None
+            cur.execute(
+                """UPDATE visits SET time_on_site =
+                       (SELECT SUM(active_seconds) FROM page_views WHERE session_id = %s)
+                   WHERE visit_token = %s""",
+                (visit_token, visit_token)
+            )
+            if not is_new:
+                return
+            cur.execute(
+                """SELECT a.company_name, a.position
+                   FROM applications a JOIN ref_codes rc ON rc.application_id = a.id
+                   WHERE rc.ref_code = %s""",
+                (ref_code,)
+            )
             app = cur.fetchone()
 
+        if earlier_visits == 0:
+            _send_first_visit_notification(ref_code)
+        from routers.intelligence import clear_insights_cache
+        clear_insights_cache()
         if app:
             _fire_ga4_recruiter_visit_event(
                 request=request,
                 ref_code=ref_code,
-                company_name=app["company_name"],
-                position=app["position"],
-                is_return_visit=is_return_visit,
+                company_name=html.unescape(app["company_name"]),
+                position=html.unescape(app["position"]),
+                is_return_visit=earlier_visits > 0,
                 visit_source=visit_source,
                 utm_source=utm_source,
                 utm_medium=utm_medium,
             )
-
-        return visit_token
     except Exception as e:
         print(f"[Tracking] log_visit error: {e}")
-        return None
-
-
-class TrackTimePayload(BaseModel):
-    visit_token: str
-    elapsed_seconds: int
-
-
-@router.post("/track-time")
-async def track_time(request: Request, payload: TrackTimePayload):
-    if _is_internal_visit(request):
-        return {"ok": True}
-
-    token = (payload.visit_token or "").strip()
-    if not token or len(token) > 200:
-        raise HTTPException(status_code=400, detail="Invalid visit_token")
-
-    seconds = int(payload.elapsed_seconds)
-    if seconds < 0 or seconds > 6 * 60 * 60:
-        raise HTTPException(status_code=400, detail="Invalid elapsed_seconds")
-
-    try:
-        with get_cursor() as cur:
-            cur.execute(
-                """
-                UPDATE visits
-                SET time_on_site = CASE
-                    WHEN time_on_site IS NULL THEN %s
-                    ELSE GREATEST(time_on_site, %s)
-                END
-                WHERE visit_token = %s
-                """,
-                (seconds, seconds, token)
-            )
-        return {"ok": True}
-    except Exception as e:
-        print(f"[Tracking] track_time error: {e}")
-        return {"ok": True}
 
 
 def _send_first_visit_notification(ref_code: str):
@@ -430,10 +307,6 @@ def _send_first_visit_notification(ref_code: str):
     Send email notification when a ref link is opened for the first time.
     Silently fails if email is not configured.
     """
-    if not NOTIFICATION_EMAIL or not NOTIFICATION_EMAIL_PASSWORD:
-        print(f"[Notification] First visit to ref:{ref_code} — email not configured, skipping")
-        return
-    
     # Get application details for the notification
     with get_cursor() as cur:
         cur.execute("""
@@ -447,37 +320,27 @@ def _send_first_visit_notification(ref_code: str):
     if not app:
         return
     
-    subject = f"🔔 Portfolio Viewed: {app['company_name']} — {app['position']}"
+    company, position = html.unescape(app["company_name"]), html.unescape(app["position"])
+    subject = f"🔔 Portfolio Viewed: {company} — {position}"
     body = f"""
     Your portfolio has been viewed!
     
-    Company: {app['company_name']}
-    Position: {app['position']}
+    Company: {company}
+    Position: {position}
     Ref Code: {ref_code}
     Time: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
     
     This is the first time someone from this application opened your portfolio link.
     """
     
-    try:
-        msg = MIMEText(body)
-        msg['Subject'] = subject
-        msg['From'] = NOTIFICATION_EMAIL
-        msg['To'] = NOTIFICATION_EMAIL
-        
-        with smtplib.SMTP_SSL('smtp.gmail.com', 465) as server:
-            server.login(NOTIFICATION_EMAIL, NOTIFICATION_EMAIL_PASSWORD)
-            server.send_message(msg)
-        
-        print(f"[Notification] Email sent for ref:{ref_code} → {app['company_name']}")
-    except Exception as e:
-        print(f"[Notification] Failed to send email: {e}")
+    send_owner_email(subject, body)
 
 
 # ─── API Routes ───
 
 @router.post("/generate-ref")
-async def generate_ref_endpoint(
+def generate_ref_endpoint(
+    request: Request,
     company_name: str = Form(...),
     position: str = Form(...),
     person_name: str = Form(None),
@@ -485,8 +348,16 @@ async def generate_ref_endpoint(
     date_applied: str = Form(None)
 ):
     """Generate a ref code for a new application and return the full ref link."""
-    result = save_application(company_name, position, person_name, notes, date_applied)
-    return result
+    if not is_logged_in(request):
+        raise HTTPException(status_code=403, detail="Access denied")
+    _validate_application_input(company_name, position)
+    return save_application(
+        _clean(company_name),
+        _clean(position),
+        _clean(person_name),
+        _clean(notes, 500),
+        date_applied,
+    )
 
 
 # ─── Admin Routes ───
@@ -494,31 +365,96 @@ async def generate_ref_endpoint(
 @router.get("/admin", response_class=HTMLResponse)
 async def admin_page(request: Request):
     """Private admin page — application submission form."""
-    auth = request.cookies.get("auth", "")
-    if not hmac.compare_digest(auth, SESSION_TOKEN):
-        return templates.TemplateResponse("admin_login.html", {
-            "request": request,
+    if not is_logged_in(request):
+        return templates.TemplateResponse(request, "admin_login.html", {
             "redirect_to": "/admin"
         })
-    return templates.TemplateResponse("admin.html", {"request": request, "authenticated": True})
+    return templates.TemplateResponse(request, "admin.html", {
+        "resume": _current_resume(),
+        "resume_saved": "resume_saved" in request.query_params,
+    })
+
+
+def _current_resume() -> dict | None:
+    from services.fit.repository import get_current_resume
+    try:
+        return get_current_resume()
+    except Exception as e:
+        print(f"[Admin] Couldn't load the resume: {type(e).__name__}: {e}")
+        return None
+
+
+def _check_length(text: str, name: str) -> str:
+    text = text.strip()
+    if not 20 <= len(text) <= MAX_CONTEXT_CHARS:
+        raise HTTPException(status_code=400, detail=f"{name} must be 20 to {MAX_CONTEXT_CHARS:,} characters")
+    return text
+
+
+@router.get("/admin/resume", response_class=HTMLResponse)
+def resume_page(request: Request):
+    """The resume that new applications are checked against."""
+    if not is_logged_in(request):
+        return templates.TemplateResponse(request, "admin_login.html", {"redirect_to": "/admin/resume"})
+    return templates.TemplateResponse(request, "resume.html", {
+        "resume": _current_resume(),
+    })
+
+
+@router.post("/admin/resume")
+def save_resume_text(request: Request, resume_text: str = Form(...), file_name: str = Form("")):
+    if not is_logged_in(request):
+        raise HTTPException(status_code=403, detail="Access denied")
+    from services.fit.repository import save_resume
+    try:
+        save_resume(_check_length(resume_text, "Resume"), _clean(file_name) or None)
+    except Exception as e:
+        print(f"[Admin] Couldn't save the resume: {type(e).__name__}: {e}")
+        return templates.TemplateResponse(request, "resume.html", {
+            "resume": _current_resume(),
+            "error": e.detail if isinstance(e, HTTPException) else "The resume couldn't be saved. Try again.",
+        }, status_code=e.status_code if isinstance(e, HTTPException) else 500)
+    return RedirectResponse(url="/admin?resume_saved=1", status_code=303)
 
 
 @router.post("/admin/login")
-async def admin_login(
+def admin_login(
     request: Request, 
-    password: str = Form(...),
+    password: str = Form(..., max_length=200),
     redirect_to: str = Form("/admin")
 ):
     """Verify admin password and redirect to the requested page."""
-    if not hmac.compare_digest(password, DASHBOARD_PASSWORD):
-        return templates.TemplateResponse("admin_login.html", {
-            "request": request,
-            "error": "Incorrect password",
+    # Only ever continue to this site's own private pages.
+    if not LOGIN_REDIRECTS.fullmatch(redirect_to):
+        redirect_to = "/admin"
+
+    attempt_id, blocked = start_login(request)
+    error, status = None, 200
+    if blocked:
+        error, status = f"Too many attempts. Wait {LOGIN_WINDOW_MINUTES} minutes and try again.", 429
+    elif not security.PASSWORD_HASH:
+        error, status = "Login is off until DASHBOARD_PASSWORD_HASH is set on the server.", 503
+    elif not check_password(password):
+        error, status = "Incorrect password", 401
+    if error:
+        return templates.TemplateResponse(request, "admin_login.html", {
+            "error": error,
             "redirect_to": redirect_to
-        })
+        }, status_code=status)
+
+    finish_login(request, attempt_id)
     response = RedirectResponse(url=redirect_to, status_code=303)
-    response.set_cookie("auth", SESSION_TOKEN, httponly=True, samesite="strict")
-    response.set_cookie("portfolio_owner", "true", httponly=True, samesite="strict")
+    set_session_cookie(response, request)
+    set_owner_cookie(response, request)
+    from routers.analytics import mark_past_visits_internal
+    mark_past_visits_internal(request)
+    return response
+
+
+@router.post("/admin/logout")
+def admin_logout():
+    response = RedirectResponse(url="/", status_code=303)
+    response.delete_cookie("auth")
     return response
 
 
@@ -529,83 +465,75 @@ async def admin_panel(request: Request):
 
 
 @router.post("/admin/application")
-async def submit_application(
+def submit_application(
     request: Request,
-    company_name: str = Form(...),
-    position: str = Form(...),
+    company_name: str = Form(""),
+    position: str = Form(""),
     person_name: str = Form(""),
-    notes: str = Form(""),
     date_applied: str = Form(""),
     outreach_channel: str = Form(""),
     contact_person: str = Form(""),
     role_category: str = Form(""),
-    followed_up: str = Form(""),
-    follow_up_date: str = Form(""),
-    follow_up_response: str = Form("")
+    jd_text: str = Form(""),
 ):
-    """Save a new application and return the generated ref link."""
-    auth = request.cookies.get("auth", "")
-    if not hmac.compare_digest(auth, SESSION_TOKEN):
+    """Save a new application with its job description, and show its link."""
+    if not is_logged_in(request):
         raise HTTPException(status_code=403, detail="Access denied")
-    
-    # Input validation
-    _validate_application_input(company_name, position)
 
-    followed_up_bool = str(followed_up).lower() in {"true", "on", "1", "yes"}
-    if follow_up_date and not followed_up_bool:
-        follow_up_date = ""
-    if follow_up_response and not followed_up_bool:
-        follow_up_response = ""
+    typed = {
+        "company_name": company_name, "position": position, "person_name": person_name,
+        "date_applied": date_applied, "outreach_channel": outreach_channel,
+        "contact_person": contact_person, "role_category": role_category, "jd_text": jd_text,
+    }
+    # A contact typed before switching to, say, a job portal isn't kept.
+    if outreach_channel not in CONTACT_CHANNELS:
+        person_name = contact_person = ""
+    contact_person = CONTACT_ROLE_BY_CHANNEL.get(outreach_channel, contact_person)
 
+    resume = _current_resume()
     try:
+        _validate_application_input(company_name, position)
+        jd = _check_length(jd_text, "Job description") if jd_text.strip() else None
         result = save_application(
-            _sanitize(company_name),
-            _sanitize(position),
-            _sanitize(person_name) if person_name else None,
-            _sanitize(notes, 500) if notes else None,
+            _clean(company_name),
+            _clean(position),
+            _clean(person_name) or None,
+            None,
             date_applied or None,
             outreach_channel=outreach_channel or None,
             contact_person=contact_person or None,
             role_category=role_category or None,
-            followed_up=followed_up_bool,
-            follow_up_date=follow_up_date or None,
-            follow_up_response=follow_up_response or None,
         )
-        return templates.TemplateResponse("admin.html", {
-            "request": request,
-            "authenticated": True,
-            "success": True,
-            "result": result
-        })
-    except HTTPException as e:
-        return templates.TemplateResponse("admin.html", {
-            "request": request,
-            "authenticated": True,
-            "success": False,
-            "error": e.detail
-        })
     except Exception as e:
         print(f"[Admin] Failed to save application: {type(e).__name__}: {e}")
-        return templates.TemplateResponse("admin.html", {
-            "request": request,
-            "authenticated": True,
-            "success": False,
-            "error": f"{type(e).__name__}: {str(e)[:200]}"
+        # Give back what was typed, so a long job description isn't lost.
+        return templates.TemplateResponse(request, "admin.html", {
+            "resume": resume,
+            "typed": typed,
+            "error": e.detail if isinstance(e, HTTPException) else "Something went wrong. Try again.",
         })
+
+    jd_saved = False
+    if jd:
+        # The application and its link are already safe, whatever happens here.
+        from services.fit.repository import upsert_context
+        try:
+            upsert_context(result["id"], jd, resume["resume_text"] if resume else None)
+            jd_saved = True
+        except Exception as e:
+            print(f"[Admin] Failed to save job description: {type(e).__name__}: {e}")
+    return templates.TemplateResponse(request, "admin.html", {
+        "resume": resume,
+        "result": result,
+        "jd_given": bool(jd),
+        "jd_saved": jd_saved,
+    })
 
 
 # ─── Dashboard Routes ───
 
-@router.get("/dashboard", response_class=HTMLResponse)
-async def dashboard_page(request: Request):
-    """Private dashboard — shows all applications with visit data and analytics."""
-    auth = request.cookies.get("auth", "")
-    if not hmac.compare_digest(auth, SESSION_TOKEN):
-        return templates.TemplateResponse("admin_login.html", {
-            "request": request,
-            "redirect_to": "/dashboard"
-        })
-
+def load_applications() -> tuple[list[dict], str | None]:
+    """Every application with its visits and resume fit, and an error message if loading failed."""
     today = datetime.now().date()
     raw_rows: list[dict] = []
     internal_error: str | None = None
@@ -621,10 +549,7 @@ async def dashboard_page(request: Request):
         first_viewed = None
         fv = row.get("first_visit")
         if fv:
-            try:
-                first_viewed = fv.strftime("%Y-%m-%d %H:%M")
-            except Exception:
-                first_viewed = str(fv)
+            first_viewed = fv.astimezone(timezone.utc).isoformat()
 
         date_applied_val = row.get("date_applied")
         date_applied_str = ""
@@ -672,9 +597,9 @@ async def dashboard_page(request: Request):
 
         all_applications.append({
             "id": str(row.get("id")),
-            "company_name": row.get("company_name") or "",
-            "person_name": row.get("person_name") or "",
-            "position": row.get("position") or "",
+            "company_name": html.unescape(row.get("company_name") or ""),
+            "person_name": html.unescape(row.get("person_name") or ""),
+            "position": html.unescape(row.get("position") or ""),
             "date_applied": date_applied_str,
             "outcome": outcome,
             "ref_code": row.get("ref_code") or "",
@@ -691,24 +616,21 @@ async def dashboard_page(request: Request):
             "priority": priority,
             "disagreement": disagreement,
         })
-    
-    # ── AI Insights ──
-    from routers.intelligence import get_cached_insights, generate_insights, collect_portfolio_data
-    insights = get_cached_insights()
-    if insights is None:
-        try:
-            data = collect_portfolio_data()
-            insights = generate_insights(data)
-        except Exception:
-            insights = []
+    return all_applications, internal_error
 
-    error = request.query_params.get("error") or internal_error
-    
-    return templates.TemplateResponse("dashboard.html", {
-        "request": request,
-        "json_data": json.dumps(all_applications),
-        "insights_json": json.dumps(insights),
-        "error": error,
+
+@router.get("/dashboard", response_class=HTMLResponse)
+async def dashboard_page(request: Request):
+    """Private dashboard: who to follow up with, and every application."""
+    if not is_logged_in(request):
+        return templates.TemplateResponse(request, "admin_login.html", {
+            "redirect_to": "/dashboard"
+        })
+
+    applications, load_error = load_applications()
+    return templates.TemplateResponse(request, "dashboard.html", {
+        "applications": applications,
+        "error": request.query_params.get("error") or load_error,
     })
 
 
@@ -719,8 +641,7 @@ async def update_outcome(
     outcome: str = Form(...)
 ):
     """Update application outcome from the dashboard."""
-    auth = request.cookies.get("auth", "")
-    if not hmac.compare_digest(auth, SESSION_TOKEN):
+    if not is_logged_in(request):
         raise HTTPException(status_code=403, detail="Access denied")
     
     valid_outcomes = ['pending', 'got_call', 'rejected', 'no_response']
@@ -773,10 +694,8 @@ async def update_outcome(
 
 @router.get("/admin/context/{application_id}", response_class=HTMLResponse)
 async def context_page(request: Request, application_id: int):
-    auth = request.cookies.get("auth", "")
-    if not hmac.compare_digest(auth, SESSION_TOKEN):
-        return templates.TemplateResponse("admin_login.html", {
-            "request": request,
+    if not is_logged_in(request):
+        return templates.TemplateResponse(request, "admin_login.html", {
             "redirect_to": f"/admin/context/{application_id}"
         })
 
@@ -787,8 +706,7 @@ async def context_page(request: Request, application_id: int):
         from services.fit.repository import get_application, get_active_context, get_assessment_history
         app = get_application(application_id)
         if not app:
-            return templates.TemplateResponse("context.html", {
-                "request": request,
+            return templates.TemplateResponse(request, "context.html", {
                 "app": {"id": application_id, "company_name": "Unknown", "position": "", "date_applied": "", "outcome": ""},
                 "context": None,
                 "history": [],
@@ -847,21 +765,22 @@ async def context_page(request: Request, application_id: int):
             }
 
         app_view = dict(app)
+        for field in ("company_name", "position"):
+            app_view[field] = html.unescape(app_view[field])
         if app_view.get("date_applied"):
             app_view["date_applied"] = app_view["date_applied"].strftime("%Y-%m-%d")
 
-        return templates.TemplateResponse("context.html", {
-            "request": request,
+        return templates.TemplateResponse(request, "context.html", {
             "app": app_view,
             "context": context,
+            "resume_text": (context or {}).get("resume_text") or (_current_resume() or {}).get("resume_text"),
             "history": history,
             "latest": latest,
             "error": error,
             "success": success,
         })
     except Exception as e:
-        return templates.TemplateResponse("context.html", {
-            "request": request,
+        return templates.TemplateResponse(request, "context.html", {
             "app": {"id": application_id, "company_name": "Unknown", "position": "", "date_applied": "", "outcome": ""},
             "context": None,
             "history": [],
@@ -875,65 +794,75 @@ async def context_page(request: Request, application_id: int):
 async def save_context(
     request: Request,
     application_id: int,
-    industry: str = Form(""),
     jd_text: str = Form(...),
     resume_text: str = Form(...),
 ):
-    auth = request.cookies.get("auth", "")
-    if not hmac.compare_digest(auth, SESSION_TOKEN):
+    if not is_logged_in(request):
         raise HTTPException(status_code=403, detail="Access denied")
-
-    industry_val = (industry or "").strip()
-    if industry_val:
-        industry_val = industry_val[:120]
-    else:
-        industry_val = None
-
-    jd = (jd_text or "").strip()
-    resume = (resume_text or "").strip()
-    if len(jd) < 20 or len(resume) < 20:
-        safe_msg = "JD and resume must be at least 20 characters"
-        return RedirectResponse(url=f"/admin/context/{application_id}?error={urlparse.quote(safe_msg)}", status_code=303)
 
     try:
         from services.fit.repository import upsert_context
-        upsert_context(application_id, jd, resume, industry_val)
-        return RedirectResponse(url=f"/admin/context/{application_id}?success={urlparse.quote('Context saved')}", status_code=303)
+        upsert_context(application_id, _check_length(jd_text, "Job description"), _check_length(resume_text, "Resume"))
+        message = "success=" + urlparse.quote("Saved. You can check the fit now.")
+    except HTTPException as e:
+        message = "error=" + urlparse.quote(e.detail)
     except Exception as e:
-        safe_msg = f"{type(e).__name__}: {str(e)[:160]}"
-        return RedirectResponse(url=f"/admin/context/{application_id}?error={urlparse.quote(safe_msg)}", status_code=303)
+        print(f"[Admin] Failed to save context: {type(e).__name__}: {e}")
+        message = "error=" + urlparse.quote("That couldn't be saved. Try again.")
+    return RedirectResponse(url=f"/admin/context/{application_id}?{message}", status_code=303)
 
 
 @router.post("/admin/assess-fit")
-async def assess_fit(request: Request, application_id: int = Form(...)):
-    auth = request.cookies.get("auth", "")
-    if not hmac.compare_digest(auth, SESSION_TOKEN):
+def assess_fit(request: Request, application_id: int = Form(...)):
+    if not is_logged_in(request):
         raise HTTPException(status_code=403, detail="Access denied")
 
+    status, result = _run_assessment(application_id)
+    if not result["ok"]:
+        # 400s are written for the owner; anything else is a code or a technical error.
+        result["message"] = result["error"] if status == 400 else FIT_FAILURES.get(
+            result["error"], "The fit check didn't finish. Try again in a minute.")
+    if "text/html" not in request.headers.get("accept", ""):
+        return JSONResponse(status_code=status, content=result)
+    # The form on the page: go back to it, where the result is shown.
+    if result["ok"]:
+        message = "success=" + urlparse.quote("Fit check finished. The result is below.")
+    else:
+        message = "error=" + urlparse.quote(result["message"])
+    return RedirectResponse(url=f"/admin/context/{application_id}?{message}", status_code=303)
+
+
+FIT_FAILURES = {
+    "rate_limited": "The free AI limit was reached. Wait a minute, then try again.",
+    "no_skills_in_jd": "The job description doesn't name any specific skills to check. Paste the full version.",
+}
+
+
+def _run_assessment(application_id: int) -> tuple[int, dict]:
+    """Compare the saved resume and job description. Returns (HTTP status, result)."""
     try:
-        from services.fit.repository import get_active_context, insert_assessment, update_assessment_status
+        from services.fit.repository import (
+            get_active_context, get_current_resume, insert_assessment, set_context_resume, update_assessment_status,
+        )
         context = get_active_context(application_id)
         if not context:
-            return JSONResponse(status_code=400, content={"ok": False, "error": "No active context saved"})
-
-        industry_val = (context.get("industry") or "").strip()
-        if not industry_val:
-            return JSONResponse(
-                status_code=400,
-                content={"ok": False, "error": "Industry / Domain is required before running assessment"},
-            )
+            return 400, {"ok": False, "error": "Save a job description first"}
 
         jd_text = (context.get("jd_text") or "").strip()
         if not jd_text:
-            return JSONResponse(status_code=400, content={"ok": False, "error": "Job Description is required before running assessment"})
+            return 400, {"ok": False, "error": "Save a job description first"}
 
         resume_text = (context.get("resume_text") or "").strip()
         if not resume_text:
-            return JSONResponse(status_code=400, content={"ok": False, "error": "Resume text is required before running assessment"})
+            # The job description was saved before there was a resume.
+            resume_text = (get_current_resume() or {}).get("resume_text")
+            if not resume_text:
+                return 400, {"ok": False, "error": "Save your resume first"}
+            set_context_resume(context["id"], resume_text)
 
         try:
             from services.fit.evaluator import EvaluatorFailedError, EvaluatorInvalidError, evaluate_fit
-            assessment = evaluate_fit(industry_val, jd_text, resume_text)
+            assessment = evaluate_fit(jd_text, resume_text)
             total_score = assessment.get("total_score")
             recommendation = assessment.get("recommendation")
             assessment_id = insert_assessment(
@@ -945,7 +874,7 @@ async def assess_fit(request: Request, application_id: int = Form(...)):
                 None,
             )
             update_assessment_status(application_id, "completed")
-            return JSONResponse(status_code=200, content={"ok": True, "assessment_id": assessment_id, "assessment": assessment})
+            return 200, {"ok": True, "assessment_id": assessment_id, "assessment": assessment}
         except (EvaluatorInvalidError, EvaluatorFailedError) as e:
             failure_reason = str(e) if str(e) else "api_error"
         except Exception:
@@ -960,10 +889,10 @@ async def assess_fit(request: Request, application_id: int = Form(...)):
             failure_reason,
         )
         update_assessment_status(application_id, "failed")
-        return JSONResponse(status_code=500, content={"ok": False, "assessment_id": assessment_id, "error": failure_reason})
+        return 500, {"ok": False, "assessment_id": assessment_id, "error": failure_reason}
     except Exception as e:
         safe_msg = f"{type(e).__name__}: {str(e)[:160]}"
-        return JSONResponse(status_code=500, content={"ok": False, "error": safe_msg})
+        return 500, {"ok": False, "error": safe_msg}
 
 
 @router.post("/dashboard/update-follow-up")
@@ -973,8 +902,7 @@ async def update_follow_up(
     followed_up: str = Form("true")
 ):
     """Update follow-up status from the dashboard."""
-    auth = request.cookies.get("auth", "")
-    if not hmac.compare_digest(auth, SESSION_TOKEN):
+    if not is_logged_in(request):
         raise HTTPException(status_code=403, detail="Access denied")
 
     followed_up_bool = str(followed_up).lower() in {"true", "on", "1", "yes"}

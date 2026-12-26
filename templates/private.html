@@ -1,0 +1,17 @@
+{% extends "site.html" %}
+{# Layout for the pages behind the login. Never tracked. #}
+{% set private_page = true %}
+
+{% block head %}
+<link rel="stylesheet" href="/static/css/private.css">
+<script src="/static/js/private.js" defer></script>
+{% endblock %}
+
+{% block nav %}
+<nav class="site-nav" aria-label="Private pages">
+    {% for path, key, label in [('/admin', 'admin', 'Add application'), ('/dashboard', 'dashboard', 'Dashboard'), ('/visitors', 'visitors', 'Visitors'), ('/insights', 'insights', 'Insights')] %}
+    <a href="{{ path }}" {% if active_page == key %}aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+    <form method="post" action="/admin/logout"><button type="submit" class="plain">Log out</button></form>
+</nav>
+{% endblock %}

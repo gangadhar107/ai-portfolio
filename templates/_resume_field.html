@@ -1,0 +1,11 @@
+{# Choose a PDF or paste text. Needs static/js/resume.js and a resume_text variable. #}
+<div class="field full">
+    <label for="resume_file">Read it from a PDF</label>
+    <input type="file" id="resume_file" accept="application/pdf,.pdf">
+    <p class="meta">Your browser reads the file. Only the text is saved.</p>
+    <div class="notice" id="resumeReport" role="status" hidden></div>
+</div>
+<div class="field full">
+    <label for="resume_text">Resume text</label>
+    <textarea id="resume_text" name="resume_text" rows="14" minlength="20" maxlength="30000" required>{{ resume_text or "" }}</textarea>
+</div>

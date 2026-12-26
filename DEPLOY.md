@@ -42,7 +42,8 @@ This guide covers deploying your AI-powered portfolio to **Vercel** (app) + **Ne
    | Variable | Value |
    |----------|-------|
    | `DATABASE_URL` | Your Neon connection string |
-   | `DASHBOARD_PASSWORD` | A strong password for admin access |
+   | `DASHBOARD_PASSWORD_HASH` | Output of `python set_password.py` |
+   | `SESSION_SECRET_KEY` | Output of `python -c "import secrets; print(secrets.token_hex(32))"` |
    | `NOTIFICATION_EMAIL` | `gangadhar.allam2810@gmail.com` |
    | `NOTIFICATION_EMAIL_PASSWORD` | Gmail App Password (see below) |
    | `BASE_URL` | `https://your-project.vercel.app` |
