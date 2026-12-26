@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}Gangadhar Allam{% endblock %}</title>
+    <meta name="description" content="{% block meta_description %}Gangadhar Allam answers business questions with data and builds AI tools that help other people do the same.{% endblock %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600&display=swap">
+    <link rel="stylesheet" href="/static/css/site.css">
+    {% block head %}{% endblock %}
+    {% set track = not private_page and is_internal_visit is defined and not is_internal_visit(request) %}
+    {% if track and GA4_MEASUREMENT_ID %}
+    <script nonce="{{ request.state.csp_nonce }}" async src="https://www.googletagmanager.com/gtag/js?id={{ GA4_MEASUREMENT_ID }}"></script>
+    <script nonce="{{ request.state.csp_nonce }}">
+        window.dataLayer = window.dataLayer || [];
+        function gtag() { dataLayer.push(arguments); }
+        gtag('js', new Date());
+        gtag('config', '{{ GA4_MEASUREMENT_ID }}');
+    </script>
+    {% endif %}
+</head>
+
+<body class="{% block body_class %}{% endblock %}">
+    <a class="skip-link" href="#content">Skip to content</a>
+
+    <header class="site-header wrap">
+        <a class="site-name" href="/">Gangadhar Allam</a>
+        {% block nav %}
+        <nav class="site-nav" aria-label="Main">
+            {% for path, key, label in [('/projects', 'projects', 'Work'), ('/about', 'about', 'About'), ('/blog', 'blog', 'Writing'), ('/contact', 'contact', 'Contact')] %}
+            <a href="{{ path }}" {% if active_page == key %}aria-current="page"{% endif %}>{{ label }}</a>
+            {% endfor %}
+        </nav>
+        {% endblock %}
+    </header>
+
+    <main id="content" class="wrap">
+        {% block content %}{% endblock %}
+    </main>
+
+    <footer class="site-footer wrap">
+        <p>© 2026 Gangadhar Allam. <a href="/projects/portfolio#records">What this site records</a></p>
+    </footer>
+
+    {% if track %}<script src="/static/js/track.js" defer></script>{% endif %}
+</body>
+
+</html>

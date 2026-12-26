@@ -1,256 +1,93 @@
-{% extends "base.html" %}
+{% extends "site.html" %}
 
-{% block title %}Gangadhar Allam — Product & Data Analyst{% endblock %}
-{% block meta_description %}Product & Data Analyst experienced in KPI diagnostics, SQL analytics, dashboarding, and AI-assisted workflow systems using Python, Snowflake, and Power BI.{% endblock %}
-
-{% block extra_css %}
-<style>
-    /* Hero */
-    .hero {
-        padding: 4rem 0 3rem;
-        text-align: center;
-    }
-
-    .hero-badge {
-        margin-bottom: 1.5rem;
-    }
-
-    .hero h1 {
-        font-size: 3.2rem;
-        font-weight: 900;
-        letter-spacing: -0.03em;
-        line-height: 1.1;
-        margin-bottom: 1rem;
-    }
-
-    .hero h1 .line2 {
-        color: var(--accent);
-    }
-
-    .hero-sub {
-        color: var(--text-secondary);
-        font-size: 1.15rem;
-        max-width: 520px;
-        margin: 0 auto 2rem;
-        line-height: 1.7;
-    }
-
-    .hero-ctas {
-        display: flex;
-        gap: 1rem;
-        justify-content: center;
-        flex-wrap: wrap;
-    }
-
-    /* Stats Strip */
-    .stats-strip {
-        display: grid;
-        grid-template-columns: repeat(3, 1fr);
-        gap: 1rem;
-        margin: 3rem 0;
-    }
-
-    .stat-item {
-        text-align: center;
-        padding: 1.5rem;
-        background: var(--bg-card);
-        border: 1.5px solid var(--border);
-        border-radius: var(--radius);
-    }
-
-    .stat-item .stat-num {
-        font-size: 2rem;
-        font-weight: 800;
-        color: var(--accent);
-        font-family: var(--font-mono);
-    }
-
-    .stat-item .stat-label {
-        color: var(--text-secondary);
-        font-size: 0.85rem;
-        margin-top: 0.25rem;
-    }
-
-    /* Featured Projects */
-    .featured {
-        margin-top: 1rem;
-    }
-
-    .featured-grid {
-        display: grid;
-        grid-template-columns: repeat(2, 1fr);
-        gap: 1rem;
-        margin-top: 1.5rem;
-    }
-
-    .featured-card {
-        padding: 1.5rem;
-    }
-
-    .featured-card h3 {
-        font-size: 1.1rem;
-        font-weight: 700;
-        margin-bottom: 0.5rem;
-    }
-
-    .featured-card p {
-        color: var(--text-secondary);
-        font-size: 0.9rem;
-        margin-bottom: 1rem;
-        line-height: 1.6;
-    }
-
-    .featured-card .tags {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.4rem;
-    }
-
-    /* Currently section */
-    .currently {
-        margin-top: 3rem;
-        padding: 2rem;
-        background: var(--bg-card);
-        border: 1.5px solid var(--border);
-        border-radius: var(--radius);
-        border-left: 4px solid var(--accent);
-    }
-
-    .currently h3 {
-        font-size: 1rem;
-        font-weight: 700;
-        color: var(--accent);
-        margin-bottom: 0.75rem;
-    }
-
-    .currently ul {
-        list-style: none;
-    }
-
-    .currently li {
-        color: var(--text-secondary);
-        font-size: 0.9rem;
-        padding: 0.3rem 0;
-        padding-left: 1.25rem;
-        position: relative;
-    }
-
-    .currently li::before {
-        content: "→";
-        position: absolute;
-        left: 0;
-        color: var(--accent);
-    }
-
-    @media (max-width: 768px) {
-        .hero h1 {
-            font-size: 2.2rem;
-        }
-
-        .hero-sub {
-            font-size: 1rem;
-        }
-
-        .stats-strip {
-            grid-template-columns: 1fr;
-        }
-
-        .featured-grid {
-            grid-template-columns: 1fr;
-        }
-    }
-</style>
-{% endblock %}
+{% block title %}Gangadhar Allam{% endblock %}
 
 {% block content %}
-<section class="hero" data-section="hero" data-order="1">
-    <div class="hero-badge">
-        <span class="badge badge-green">🟢 Open to Work</span>
-    </div>
-    <h1>
-        Hi, I'm Gangadhar.<br>
-        <span class="line2">Product & Data Analyst building intelligent analytics workflows.</span>
-    </h1>
-    <p class="hero-sub">
-        Product & Data Analyst with experience in KPI diagnostics, SQL analytics, dashboarding, and AI-assisted workflow systems.
+<section class="intro" data-section="hero" data-order="1">
+    <h1>I answer business questions with data, and build AI tools that help other people do the same.</h1>
+    <p>
+        Most recently I was a data analyst at Vyapar. Before that I was a junior analyst at Apple, on contract
+        through Adecco. I work mostly in SQL, Python and Power BI, and I’m open to new roles.
     </p>
-    <div class="hero-ctas">
-        <a href="/projects" class="btn btn-primary">View My Work →</a>
-        <a href="/contact" class="btn btn-secondary">Let's Talk</a>
-    </div>
 </section>
 
-<!-- Stats -->
-<section class="stats-strip">
-    <div class="stat-item">
-        <div class="stat-num">SQL</div>
-        <div class="stat-label">KPI & Root Cause Analysis</div>
-    </div>
+<section class="section" data-section="projects" data-order="2">
+    <h2>Selected work</h2>
 
-    <div class="stat-item">
-        <div class="stat-num">5+</div>
-        <div class="stat-label">Analytics & AI Projects</div>
-    </div>
+    <article class="work-item" data-project="marketing-campaign-analysis">
+        <h3>Where should an ₹11.1 lakh ad budget go?</h3>
+        <p>
+            A case study of five regional campaigns for a fintech app. Malayalam cost ₹243 per subscriber and got 8% of
+            the spend. Marathi and Kannada cost over ₹390 and got 18% between them. Marathi had the lowest
+            click-through rate, but people who installed the app were the most likely to activate it, so I’d fix the ad first.
+        </p>
+        <p class="meta">
+            Power BI, DAX.
+            <a href="https://github.com/gangadhar107/marketing-campaign-performance-analysis">Dashboard and data</a>
+        </p>
+    </article>
 
-    <div class="stat-item">
-        <div class="stat-num">BI</div>
-        <div class="stat-label">Dashboards & Workflow Automation</div>
-    </div>
+    <article class="work-item" data-project="insightagent">
+        <h3>InsightAgent: ask a database a question in plain English</h3>
+        <p>
+            Type a question and it returns the number, along with the SQL that produced it. If the question is vague, it
+            asks what you mean. It’s a prototype on a small sample database, and I’ve written up what it would need
+            before a company could rely on it.
+        </p>
+        <p class="meta">
+            Python, PostgreSQL, Claude.
+            <a href="/projects/insightagent">Case study</a>,
+            <a href="https://github.com/gangadhar107/InsightAgent">code</a>
+        </p>
+    </article>
+
+    <article class="work-item" data-project="pdf-rag-agent">
+        <h3>PDF RAG Agent: question a company’s annual report</h3>
+        <p>
+            It got 71% right on 14 questions about AMD’s and Boeing’s 2022 reports. In one setup, an off-the-shelf
+            re-ranker found more of the right pages but cut correct answers by 29 points, so I left it out.
+        </p>
+        <p class="meta">
+            Python, PostgreSQL, React, Gemini.
+            <a href="https://github.com/gangadhar107/PDF-RAG-Agent">Code and results</a>
+        </p>
+    </article>
+
+    <p class="more"><a href="/projects">All projects</a></p>
 </section>
 
-<hr class="divider">
-
-<!-- Featured Projects -->
-<section class="featured" data-section="projects" data-order="3">
-    <h2 class="section-title">Featured Work</h2>
-    <p class="section-subtitle">Some things I've built recently.</p>
-
-    <div class="featured-grid">
-        <div class="card featured-card">
-            <h3>InsightAgent</h3>
-            <p>Built an AI-assisted analytics system that converts business questions into reliable SQL insights with safeguards for KPI consistency and query accuracy.</p>
-            <div class="tags">
-                <span class="tag">Python</span>
-                <span class="tag">Generative AI</span>
-                <span class="tag">LLMs</span>
-                <span class="tag">Claude Sonnet 4.5</span>
-                <span class="tag">Streamlit</span>
-                <span class="tag">SQL</span>
-                <span class="tag">Data Engineering</span>
-                <span class="tag">sqlglot</span>
-                <span class="tag">Matplotlib</span>
-            </div>
-        </div>
-        <div class="card featured-card">
-            <h3>Marketing Campaign Dashboard</h3>
-            <p>Built a decision-focused Power BI dashboard to identify funnel inefficiencies, optimize campaign spend, and improve marketing performance visibility.</p>
-            <div class="tags">
-                <span class="tag">Power BI</span>
-                <span class="tag">Data Analysis</span>
-                <span class="tag">Marketing Analytics</span>
-                <span class="tag">DAX</span>
-                <span class="tag">Growth Strategy</span>
-                <span class="tag">Data Visualization</span>
-            </div>
-        </div>
-    </div>
-
-    <div style="margin-top: 1.5rem; text-align: center;">
-        <a href="/projects" class="btn btn-secondary">All Projects →</a>
-    </div>
-</section>
-
-<hr class="divider">
-
-<!-- Currently -->
-<section class="currently" data-section="about" data-order="2">
-    <h3>What I'm working on right now</h3>
-    <ul>
-        <li>Building AI-assisted analytics workflows for reliable KPI analysis</li>
-        <li>Improving SQL and product analytics capabilities through real-world business datasets</li>
-        <li>Exploring workflow automation and analytics engineering patterns</li>
-        <li>Publishing analytics case studies and dashboard projects</li>
-        <li>Actively exploring Product Analytics, Data Analytics, and Analytics Engineering opportunities</li>
+<section class="section" id="experience" data-section="experience" data-order="3">
+    <h2>Experience</h2>
+    <ul class="roles">
+        <li>
+            <span><strong>Data Analyst</strong>, Vyapar</span>
+            <span class="dates">Sep 2026 to Dec 2026</span>
+            <p>
+                I worked on upgrades for existing customers. I found which upgrades had been wrongly credited to sales
+                calls, and helped cut low-quality sales leads from a few in-app triggers by an estimated 40%.
+                <a href="/experience/vyapar">What I did at Vyapar</a>
+            </p>
+        </li>
+        <li>
+            <span><strong>Junior Analyst</strong>, Apple (contract, via Adecco)</span>
+            <span class="dates">Jun 2025 to Sep 2025</span>
+            <p>
+                Most of my work was on one question: why does the share of people who solve a problem themselves in a
+                support app go up and down? I split it by region and by what people did on each visit, to separate
+                changes in who was visiting from changes in how well the help worked. I also built a Tableau dashboard
+                that breaks the self-solve rate down so the reasons for a drop are easier to find, and started looking
+                into a change in non-English traffic before the contract ended.
+            </p>
+        </li>
     </ul>
+</section>
+
+<section class="section" data-section="contact" data-order="4">
+    <h2>Contact</h2>
+    <p>
+        Email is best: <a href="mailto:gangadhar.allam2810@gmail.com" data-contact="email">gangadhar.allam2810@gmail.com</a>.
+        I’m also on <a href="https://www.linkedin.com/in/allamgangadhar/" data-contact="linkedin">LinkedIn</a>
+        and <a href="https://github.com/gangadhar107">GitHub</a>.
+    </p>
 </section>
 {% endblock %}

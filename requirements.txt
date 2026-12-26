@@ -2,17 +2,21 @@
 # v1.0: FastAPI + PostgreSQL + Jinja2
 
 # Web framework
-fastapi==0.115.0
+fastapi==0.168.5
+starlette==1.11.2
 uvicorn[standard]==0.30.0
 
 # Templates
-Jinja2==3.1.4
+Jinja2==3.1.6
 
 # Database (psycopg3 — modern driver, Python 3.13 compatible)
 psycopg[binary]==3.3.3
 
 # Environment
-python-dotenv==1.0.1
+python-dotenv==1.2.5
+
+# Password hashing
+argon2-cffi==25.1.0
 
 # Form handling
 python-multipart>=0.0.6
@@ -21,4 +25,4 @@ python-multipart>=0.0.6
 aiofiles==24.1.0
 
 # AI Insights (v1.1 — Portfolio Intelligence)
-groq>=0.11.0
+groq==1.7.0

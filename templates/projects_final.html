@@ -1,384 +1,102 @@
-{% extends "base.html" %}
+{% extends "site.html" %}
 
-{% block title %}Projects - Gangadhar Allam{% endblock %}
-{% block meta_description %}Projects that show how I think with data, systems, and product decisions.{% endblock %}
-
-{% block extra_css %}
-<style>
-    .projects-header {
-        padding: 2rem 0 1rem;
-    }
-
-    .project-card {
-        background: var(--bg-card);
-        border: 1.5px solid var(--border);
-        border-radius: var(--radius);
-        padding: 2rem;
-        margin-bottom: 1.5rem;
-        transition: border-color 0.2s;
-    }
-
-    .project-card:hover {
-        border-color: var(--accent);
-    }
-
-    .project-name {
-        font-size: 1.3rem;
-        font-weight: 800;
-        margin-bottom: 0.25rem;
-    }
-
-    .project-tagline {
-        color: var(--text-secondary);
-        font-size: 0.9rem;
-        margin-bottom: 1.5rem;
-        font-style: italic;
-    }
-
-    .project-sections {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 1.25rem;
-    }
-
-    .project-section h4 {
-        font-size: 0.75rem;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.06em;
-        color: var(--accent);
-        margin-bottom: 0.5rem;
-    }
-
-    .project-section p {
-        color: var(--text-secondary);
-        font-size: 0.88rem;
-        line-height: 1.65;
-    }
-
-    .project-footer {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        margin-top: 1.5rem;
-        padding-top: 1rem;
-        border-top: 1px solid var(--border);
-        gap: 1rem;
-    }
-
-    .project-footer .tags {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.4rem;
-    }
-
-    .project-footer .project-link {
-        font-size: 0.85rem;
-        font-weight: 600;
-        color: var(--accent);
-        white-space: nowrap;
-    }
-
-    @media (max-width: 768px) {
-        .project-sections {
-            grid-template-columns: 1fr;
-        }
-
-        .project-footer {
-            flex-direction: column;
-            align-items: flex-start;
-        }
-    }
-</style>
-{% endblock %}
+{% block title %}Work, Gangadhar Allam{% endblock %}
+{% block meta_description %}Data analysis and AI projects by Gangadhar Allam, with the results and their limits.{% endblock %}
 
 {% block content %}
-<section class="projects-header" data-section="projects" data-order="3">
-    <h1 class="section-title">What I've Built</h1>
-    <p class="section-subtitle">Projects that show how I work: analytics, systems thinking, and product decisions
-        grounded in real problems.</p>
+<section class="intro" data-section="projects" data-order="1">
+    <h1>Work</h1>
+    <p>
+        These are personal projects, and the code is public. For work I did in a job, see
+        <a href="/experience/vyapar">Vyapar</a> or the <a href="/#experience">experience section</a>.
+    </p>
 </section>
 
-<div class="project-card" data-project="pdf-rag-agent">
-    <h3 class="project-name">PDF RAG Agent: Production Single-Document RAG &amp; Analytics System</h3>
-    <p class="project-tagline">A high-throughput RAG engine built without heavy frameworks — featuring hybrid search, parallelized map-reduce summarization, real-time SSE streaming, and a self-healing ingestion pipeline.</p>
+<section class="section" data-section="analysis-projects" data-order="2">
+    <h2>Analysis</h2>
 
-    <div class="project-sections">
-        <div class="project-section">
-            <h4>Problem</h4>
-            <p>Standard RAG implementations often rely on bloated orchestrator frameworks that obscure failure modes and perform poorly on large, structured 150+ page documents like 10-K filings. Pure vector search misses exact keyword matches (like financial table codes), while long-running LLM summarization tasks block the HTTP request thread and freeze the UI.</p>
-        </div>
-        <div class="project-section">
-            <h4>Solution</h4>
-            <p>Engineered a lean, zero-framework RAG core using Python, FastAPI, React/TypeScript, and PostgreSQL (<code>pgvector</code>). Implemented a hybrid retrieval engine combining HNSW vector similarity with GIN full-text search fused via Reciprocal Rank Fusion (RRF), alongside conversational query rewriting. Built a multi-threaded map-reduce summarization engine, real-time Server-Sent Events (SSE) progress streaming, and a resilient, idempotent database pipeline with jittered backoff retries against API rate limits (HTTP 429).</p>
-        </div>
-        <div class="project-section">
-            <h4>Impact</h4>
-            <p>Reduced map-reduce document summarization latency on 150-page financial reports from ~4 minutes to under 25 seconds (a 10x speedup). Eliminated thundering-herd API rate-limit crashes by staggering worker threads, achieved sub-50ms hybrid retrieval times, and ensured 100% ingestion resumability across network drops and quota resets.</p>
-        </div>
-        <div class="project-section">
-            <h4>My Role</h4>
-            <p>End-to-end architect and developer: designed the PostgreSQL schema, hybrid search algorithms (HNSW + GIN + RRF), multi-threaded ingestion pipeline, FastAPI REST &amp; SSE endpoints, React/TypeScript frontend with fallback status polling, and Google Cloud Run deployment configuration.</p>
-        </div>
-    </div>
+    <article class="work-item" data-project="marketing-campaign-analysis">
+        <h3>Where should an ₹11.1 lakh ad budget go?</h3>
+        <p>
+            A case study of five regional campaigns for a fintech app, followed from ad impression to paid subscription.
+            Malayalam cost ₹243 per subscriber and got 8% of the spend. Marathi and Kannada cost over ₹390 and got 18%
+            between them.
+        </p>
+        <p>
+            Marathi had the lowest click-through rate, but people who installed the app were the most likely to activate
+            it. I’d fix that ad before cutting its budget.
+        </p>
+        <p class="meta">
+            Power BI, DAX.
+            <a href="https://github.com/gangadhar107/marketing-campaign-performance-analysis">Dashboard and data</a>
+        </p>
+    </article>
 
-    <div class="project-footer">
-        <div class="tags">
-            <span class="tag">Python</span>
-            <span class="tag">FastAPI</span>
-            <span class="tag">React</span>
-            <span class="tag">TypeScript</span>
-            <span class="tag">PostgreSQL</span>
-            <span class="tag">pgvector</span>
-            <span class="tag">Gemini API</span>
-            <span class="tag">RAG Architecture</span>
-            <span class="tag">Hybrid Search</span>
-            <span class="tag">Cloud Run</span>
-        </div>
-        <div class="project-links" style="display: flex; gap: 1rem; align-items: center;">
-            <a href="https://pdf-rag-agent-hgz1htx7m-gangadharallam2001-5390s-projects.vercel.app/" target="_blank" rel="noopener"
-                class="project-link">Live Demo -></a>
-            <a href="https://github.com/gangadhar107/PDF-RAG-Agent" target="_blank" rel="noopener"
-                class="project-link">GitHub -></a>
-        </div>
-    </div>
-</div>
+    <article class="work-item" data-project="goodcabs">
+        <h3>Which cities are missing their trip targets?</h3>
+        <p>
+            SQL answers to six business requests about GoodCabs, a fictional cab company from a Codebasics challenge. The
+            data covers about 426,000 trips in ten Indian cities over six months.
+        </p>
+        <p>
+            Jaipur and Mysore beat their trip target every month. Lucknow and Vadodara missed it every month, even though
+            Lucknow had the second-most trips. Lucknow’s passengers do come back: 37% were repeat passengers, against
+            17% in Jaipur.
+        </p>
+        <p class="meta">
+            SQL (MySQL).
+            <a href="https://github.com/gangadhar107/codebasics-resume-challenge-13">Queries and data</a>
+        </p>
+    </article>
+</section>
 
-<div class="project-card" data-project="ai-powered-portfolio">
-    <h3 class="project-name">AI-Powered Job Application Intelligence System</h3>
-    <p class="project-tagline">A self-measuring system that turns job applications into a trackable funnel —
-        with LLM-powered fit assessment, recruiter behavioral tracking, and a private decision dashboard.</p>
+<section class="section" data-section="ai-projects" data-order="3">
+    <h2>AI tools</h2>
 
-    <div class="project-sections">
-        <div class="project-section">
-            <h4>Problem</h4>
-            <p>Job applications disappear into a black box. With a 24% recruiter view rate but only 4% call
-                conversion, visibility was not the bottleneck — conversion was. There was no signal for which
-                applications deserved follow-up, which were genuine mismatches, and what a hiring manager
-                would actually think of the resume against a specific JD.</p>
-        </div>
-        <div class="project-section">
-            <h4>Solution</h4>
-            <p>Built a FastAPI + PostgreSQL backend with application-specific ref-coded tracking links,
-                recruiter visit logging, UTM-based source attribution, and a GA4 behavioral event layer
-                tracking scroll depth, section reach, and active time. Added a Groq-powered fit assessment
-                engine that evaluates resume-JD match across five weighted dimensions — skills match,
-                experience relevance, impact quantification, structure, and customisation signal —
-                returning dealbreaker gaps, missed opportunities, and specific rewritten bullet points.</p>
-        </div>
-        <div class="project-section">
-            <h4>Impact</h4>
-            <p>Diagnosed AI insight inaccuracies in v1 as a data quality gap — redesigned the schema
-                before changing the model. Identified high-intent recruiters through repeat visit signals
-                joined to application records via ref code. Assessment output now gives per-application
-                hiring manager feedback with an apply/revise/mismatch recommendation, replacing gut-feel
-                prioritisation with structured signals.</p>
-        </div>
-        <div class="project-section">
-            <h4>My Role</h4>
-            <p>End-to-end owner across three shipped versions: problem framing, data model design,
-                FastAPI backend, LLM prompt architecture, five-dimension weighted evaluation framework,
-                assessment lifecycle state management, GA4 behavioral instrumentation, private analytics
-                dashboard, and iterative schema migrations on CockroachDB.</p>
-        </div>
-    </div>
+    <article class="work-item" data-project="insightagent">
+        <h3>InsightAgent: ask a database a question in plain English</h3>
+        <p>
+            It returns the number along with the SQL that produced it, and asks what you mean if the question is vague.
+            It’s a prototype on a small sample database. The case study covers how it works, how I tested it, and what it
+            would need before a company could rely on it.
+        </p>
+        <p class="meta">
+            Python, PostgreSQL, Claude.
+            <a href="/projects/insightagent">Case study</a>,
+            <a href="https://github.com/gangadhar107/InsightAgent">code</a>
+        </p>
+    </article>
 
-    <div class="project-footer">
-        <div class="tags">
-            <span class="tag">Python</span>
-            <span class="tag">FastAPI</span>
-            <span class="tag">PostgreSQL</span>
-            <span class="tag">Groq</span>
-            <span class="tag">LLM Evaluation</span>
-            <span class="tag">GA4</span>
-            <span class="tag">CockroachDB</span>
-        </div>
-        <a href="https://github.com/gangadhar107/ai-portfolio" target="_blank" rel="noopener"
-            class="project-link">GitHub -></a>
-    </div>
-</div>
+    <article class="work-item" data-project="pdf-rag-agent">
+        <h3>PDF RAG Agent: question a company’s annual report</h3>
+        <p>
+            Upload a PDF, ask questions about it, and get answers with the pages they came from. It searches by meaning
+            and by keyword, and keeps financial tables in one piece so that rows don’t lose their headings.
+        </p>
+        <p>
+            I tested it on 14 questions about AMD’s and Boeing’s 2022 reports, from a public benchmark called
+            FinanceBench. The setup I kept got 71% right. It got the same score when I skipped the search and gave it
+            the right passage, so better search alone may not raise it much. With only 14 questions, one answer moves the
+            score by 7 points.
+        </p>
+        <p class="meta">
+            Python, PostgreSQL, React, Gemini.
+            <a href="https://github.com/gangadhar107/PDF-RAG-Agent">Code and results</a>
+        </p>
+    </article>
 
-<div class="project-card" data-project="insightagent-ai-analytics-qna">
-    <h3 class="project-name">InsightAgent: AI-Powered Analytics Q&amp;A Agent</h3>
-    <p class="project-tagline">Built an AI-assisted analytics system that converts business questions into reliable SQL insights with safeguards for KPI consistency and query accuracy.</p>
-
-    <div class="project-sections">
-        <div class="project-section">
-            <h4>Problem</h4>
-            <p>Product managers and business stakeholders struggle to extract insights quickly from SQL databases
-                without bottlenecking data analysts. Traditional LLM text-to-SQL tools often hallucinate non-existent
-                tables/columns, produce inconsistent queries for core KPIs (DAU, Retention) based on phrasing, and fail
-                silently on errors. Business-critical metrics require deterministic accuracy that raw LLMs cannot
-                consistently guarantee.</p>
-        </div>
-        <div class="project-section">
-            <h4>Solution</h4>
-            <p>Built a Python synchronous AI agent leveraging Claude Sonnet 4.5 to translate natural language queries
-                into executable SQLite commands. Implemented a YAML-based canonical Metrics Catalog using Jaccard fuzzy
-                matching to bypass the LLM entirely for core KPIs (DAU, ARPU, etc.), guaranteeing deterministic SQL.
-                Added a strict 3-layer hallucination defense pipeline: sqlglot AST validation, bounded execution retry
-                loops, and a post-execution LLM self-check. Shipped an interactive Streamlit chat UI with transparent
-                metric pills, Matplotlib charts, data tables, and collapsible raw SQL.</p>
-        </div>
-        <div class="project-section">
-            <h4>Impact</h4>
-            <p>Achieved a 100% execution success rate and 100% numeric match accuracy against a 25-question evaluation
-                suite covering cohort and comparison queries. Eliminated phrasing-sensitivity bugs for canonical KPIs,
-                increased stakeholder trust, reduced latency and API costs by bypassing LLM generation for frequently
-                asked metrics, and made data access safer by catching errors and requesting clarification on ambiguous
-                prompts.</p>
-        </div>
-        <div class="project-section">
-            <h4>My Role</h4>
-            <p>Designed the orchestration architecture from scratch (no LangChain) to maintain tight control over the
-                pipeline. Engineered the prompts, retry mechanisms, and Jaccard-based metrics layer. Built the full
-                stack: evaluation harness, deterministic synthetic data factory, and Streamlit frontend. Enforced
-                defensive data engineering constraints (AST-injected row caps, read-only execution).</p>
-        </div>
-    </div>
-
-    <div class="project-footer">
-        <div class="tags">
-            <span class="tag">Python</span>
-            <span class="tag">Generative AI</span>
-            <span class="tag">LLMs</span>
-            <span class="tag">Claude Sonnet 4.5</span>
-            <span class="tag">Streamlit</span>
-            <span class="tag">SQL</span>
-            <span class="tag">Data Engineering</span>
-            <span class="tag">sqlglot</span>
-            <span class="tag">Matplotlib</span>
-        </div>
-        <a href="https://github.com/gangadhar107/InsightAgent" target="_blank" rel="noopener"
-            class="project-link">GitHub -></a>
-    </div>
-</div>
-
-<div class="project-card" data-project="Marketing Campaign Performance & Budget Optimization Dashboard">
-    <h3 class="project-name">Marketing Campaign Performance &amp; Budget Optimization Dashboard</h3>
-    <p class="project-tagline">Built a decision-focused dashboard to diagnose funnel inefficiencies and optimize budget
-        allocation across multi-language ad campaigns.</p>
-
-    <div class="project-sections">
-        <div class="project-section">
-            <h4>Problem</h4>
-            <p>Marketing campaigns across regions were generating inconsistent results, with varying costs per
-                subscription (CPS). There was no clear visibility into where users dropped off in the funnel or which
-                campaigns deserved more budget.</p>
-        </div>
-        <div class="project-section">
-            <h4>Solution</h4>
-            <p>Built an interactive Power BI dashboard analyzing the full funnel (Impressions → Clicks → Installs →
-                Activations → Subscriptions). Identified bottlenecks using conversion rates and conditional formatting,
-                and connected CPS/CTR with spend analysis to guide budget allocation decisions.</p>
-        </div>
-        <div class="project-section">
-            <h4>Impact</h4>
-            <p>Enabled clear identification of scalable vs inefficient campaigns, surfaced actionable fixes (CTR issues
-                in Marathi, post-click conversion gaps in Malayalam), and supported budget allocation simulations to
-                target a blended CPS of ~₹280.</p>
-        </div>
-        <div class="project-section">
-            <h4>My Role</h4>
-            <p>Designed the analytical framework, built the full Power BI dashboard (data modeling, DAX measures, and
-                visuals), and translated insights into practical growth actions focused on real decision-making.</p>
-        </div>
-    </div>
-
-    <div class="project-footer">
-        <div class="tags">
-            <span class="tag">Power BI</span>
-            <span class="tag">Data Analysis</span>
-            <span class="tag">Marketing Analytics</span>
-            <span class="tag">DAX</span>
-            <span class="tag">Growth Strategy</span>
-            <span class="tag">Data Visualization</span>
-        </div>
-        <a href="https://github.com/gangadhar107/marketing-campaign-performance-analysis" target="_blank" rel="noopener"
-            class="project-link">GitHub -></a>
-    </div>
-</div>
-
-<div class="project-card" data-project="GoodCabs Business Analysis Challenge">
-    <h3 class="project-name">GoodCabs Business Analysis Challenge</h3>
-    <p class="project-tagline">SQL-first analysis for stakeholder questions in a Tier-2 mobility business case.</p>
-
-    <div class="project-sections">
-        <div class="project-section">
-            <h4>Problem</h4>
-            <p>The challenge was to analyze the performance of GoodCabs, a cab service operating in Tier-2 cities, and
-                answer stakeholder questions with data rather than assumptions.</p>
-        </div>
-        <div class="project-section">
-            <h4>Solution</h4>
-            <p>Used SQL to work through ad-hoc business questions around ride volumes, customer feedback, operational
-                efficiency, and city-level trends. The repo is structured like an analyst handoff rather than a generic
-                SQL practice folder.</p>
-        </div>
-        <div class="project-section">
-            <h4>Impact</h4>
-            <p>What makes this project useful for my target roles is the framing: business questions first, SQL second.
-                It shows that I can translate stakeholder asks into concrete analysis instead of just writing queries in
-                isolation.</p>
-        </div>
-        <div class="project-section">
-            <h4>My Role</h4>
-            <p>I handled the analytical breakdown, wrote the SQL for the ad-hoc request set, organized the deliverables,
-                and treated the work as a business analysis problem with technical execution behind it.</p>
-        </div>
-    </div>
-
-    <div class="project-footer">
-        <div class="tags">
-            <span class="tag">SQL</span>
-            <span class="tag">Business Analysis</span>
-            <span class="tag">Stakeholder Questions</span>
-            <span class="tag">Power BI</span>
-        </div>
-        <a href="https://github.com/gangadhar107/codebasics-resume-challenge-13" target="_blank" rel="noopener"
-            class="project-link">GitHub -></a>
-    </div>
-</div>
-
-<div class="project-card" data-project="Sales Analysis Dashboard">
-    <h3 class="project-name">Sales Analysis Dashboard</h3>
-    <p class="project-tagline">A Power BI dashboard built to surface sales, profit, customer, and regional performance
-        in one decision layer.</p>
-
-    <div class="project-sections">
-        <div class="project-section">
-            <h4>Problem</h4>
-            <p>Raw sales data rarely answers business questions by itself. Teams need a view of trends, segments,
-                geographies, customer value, and profitability before they can decide where to focus.</p>
-        </div>
-        <div class="project-section">
-            <h4>Solution</h4>
-            <p>Built a Power BI report on Superstore-style sales data to track total sales, profit, orders, customer
-                metrics, top products, segment performance, regional trends, and city/state-level outcomes.</p>
-        </div>
-        <div class="project-section">
-            <h4>Impact</h4>
-            <p>This project demonstrates the fundamentals I want hiring managers to see in analyst roles: KPI selection,
-                slicing performance by business dimension, and turning operational data into a report someone could
-                actually use.</p>
-        </div>
-        <div class="project-section">
-            <h4>My Role</h4>
-            <p>I designed the dashboard structure, selected the business metrics, built the report in Power BI, and
-                organized the repo so the PBIX, PDF output, and preview image all support the final story.</p>
-        </div>
-    </div>
-
-    <div class="project-footer">
-        <div class="tags">
-            <span class="tag">Power BI</span>
-            <span class="tag">KPI Design</span>
-            <span class="tag">Sales Analysis</span>
-            <span class="tag">Business Reporting</span>
-        </div>
-        <a href="https://github.com/gangadhar107/Sales-Analysis-Report-using-Power-BI" target="_blank" rel="noopener"
-            class="project-link">GitHub -></a>
-    </div>
-</div>
-
+    <article class="work-item" data-project="ai-portfolio">
+        <h3>This site, and the job application tracker behind it</h3>
+        <p>
+            Each application I send can carry its own link to this site. A private dashboard shows which links were opened
+            and what happened to each application. It can also ask a language model to compare my resume with a job
+            description and list the gaps.
+        </p>
+        <p class="meta">
+            Python, FastAPI, PostgreSQL, Groq.
+            <a href="/projects/portfolio">Case study</a>,
+            <a href="https://github.com/gangadhar107/ai-portfolio">code</a>
+        </p>
+    </article>
+</section>
 {% endblock %}

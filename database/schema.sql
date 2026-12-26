@@ -101,3 +101,65 @@ ADD COLUMN IF NOT EXISTS raw_assessment JSONB;
 
 ALTER TABLE application_context
 ADD COLUMN IF NOT EXISTS industry TEXT;
+
+-- v1.5 (visitor analytics): one row per page view, for every visitor
+CREATE TABLE IF NOT EXISTS page_views (
+    view_id        UUID PRIMARY KEY,
+    visitor_id     TEXT NOT NULL,
+    session_id     TEXT NOT NULL,
+    ref_code       TEXT,
+    path           TEXT NOT NULL,
+    referrer_host  TEXT,
+    utm_source     TEXT,
+    utm_medium     TEXT,
+    utm_campaign   TEXT,
+    device         TEXT,
+    country        TEXT,
+    active_seconds INTEGER NOT NULL DEFAULT 0,
+    max_scroll     INTEGER NOT NULL DEFAULT 0,
+    is_internal    BOOLEAN NOT NULL DEFAULT FALSE,
+    started_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_page_views_visitor ON page_views(visitor_id, started_at DESC);
+CREATE INDEX IF NOT EXISTS idx_page_views_session ON page_views(session_id);
+CREATE INDEX IF NOT EXISTS idx_page_views_started ON page_views(started_at);
+
+-- What was seen or clicked during a page view
+CREATE TABLE IF NOT EXISTS page_events (
+    id         SERIAL PRIMARY KEY,
+    view_id    UUID NOT NULL REFERENCES page_views(view_id) ON DELETE CASCADE,
+    name       TEXT NOT NULL,
+    label      TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (view_id, name, label)
+);
+
+-- Login attempts, to slow down password guessing and to spot suspicious ones. Kept for 90 days.
+-- The caller is a keyed hash, not an IP address.
+CREATE TABLE IF NOT EXISTS login_attempts (
+    id           SERIAL PRIMARY KEY,
+    caller       TEXT NOT NULL,
+    outcome      TEXT NOT NULL,  -- failed, blocked or success
+    country      TEXT,
+    user_agent   TEXT,
+    attempted_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_login_attempts_caller ON login_attempts(caller, attempted_at);
+
+-- The owner's own visits are kept but hidden from every report
+ALTER TABLE visits
+ADD COLUMN IF NOT EXISTS is_internal BOOLEAN NOT NULL DEFAULT FALSE;
+
+-- v1.6 (job description on the application form): the newest row is the owner's current resume
+CREATE TABLE IF NOT EXISTS resumes (
+    id          SERIAL PRIMARY KEY,
+    file_name   TEXT,
+    resume_text TEXT NOT NULL,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- A job description can be saved before there's a resume
+ALTER TABLE application_context
+ALTER COLUMN resume_text DROP NOT NULL;

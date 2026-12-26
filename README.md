@@ -18,7 +18,7 @@ Most applications disappear into a black box. This project turns your job search
 - **Private admin panel**: create applications and generate ref links (password-protected).
 - **Private dashboard**: view application funnel metrics, outcome tracking, and prioritization signals.
 - **Portfolio Intelligence (Groq)**: generates insights from your tracked data (optional).
-- **Fit Engine (Groq)**: store per-application context (industry + JD + resume), run a single Groq call to get:
+- **Fit Engine (Groq)**: paste a JD when adding an application and it's checked against your saved resume. The AI lists the JD's skills; code checks which are in the resume and adds up the score:
   - `total_score` (0–100)
   - 5-category breakdown
   - dealbreaker gaps, missed opportunities
@@ -87,7 +87,7 @@ Create `ai-portfolio/.env` and set at least:
 
 ```bash
 DATABASE_URL=postgresql://USER:PASSWORD@HOST:5432/DBNAME
-DASHBOARD_PASSWORD=your_password_here
+DASHBOARD_PASSWORD_HASH=output_of_set_password.py
 SESSION_SECRET_KEY=your_random_hex_string
 GROQ_API_KEY=your_groq_key_here
 ```
@@ -124,7 +124,7 @@ Open:
 
 ### Create an application + ref link
 
-1. Go to `/admin` and log in with `DASHBOARD_PASSWORD`.
+1. Go to `/admin` and log in with your admin password.
 2. Create an application.
 3. Copy the generated portfolio link containing `?ref=...` and use it in your outreach.
 
@@ -134,18 +134,16 @@ Open `/dashboard` to see application status, visits, follow-ups, and fit signals
 
 ### Run a fit assessment (private)
 
-1. Open `/admin/context/{application_id}`.
-2. Fill **Industry / Domain**, **JD text**, **Resume text** and save.
-3. Click **Assess Fit**.
-4. The page shows the full breakdown and keeps all historical attempts visible.
+1. Save your resume once at `/admin/resume`. Your browser reads the PDF; only the text is stored.
+2. Paste the job description when you add an application at `/admin`. The result appears under the link.
+3. To run it again, or use another resume for one application, open it from the dashboard.
 
 ## Environment & Security Notes
 
 - Never commit `.env` to GitHub.
-- Admin routes are protected using an HMAC-signed session token derived from:
-  - `DASHBOARD_PASSWORD`
-  - `SESSION_SECRET_KEY`
-- If Groq returns token-limit errors, reduce JD/resume size.
+- The admin password is stored only as an Argon2 hash (`DASHBOARD_PASSWORD_HASH`, made by `set_password.py`).
+- Sessions are signed with `SESSION_SECRET_KEY` and last 12 hours. Changing the password ends all of them.
+- Groq retires models. If the AI features stop working, check https://console.groq.com/docs/deprecations and set `GROQ_MODEL`.
 
 ## Deployment (Vercel)
 

@@ -1,257 +1,76 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Fit Context</title>
-    <link rel="stylesheet" href="/static/css/style.css">
-</head>
-<body>
-    <div class="container">
-        <div style="display:flex; align-items:center; justify-content:space-between; gap:16px;">
-            <h1 style="margin:0;">Fit Context</h1>
-            <a href="/dashboard" class="project-link">Back to Dashboard →</a>
-        </div>
+{% extends "private.html" %}
+{% set active_page = "dashboard" %}
 
-        {% if error %}
-        <div class="error-banner" style="margin-top:16px;">
-            <strong>⚠️ {{ error }}</strong>
-        </div>
-        {% endif %}
+{% block title %}Fit Context: {{ app.company_name }}{% endblock %}
 
-        {% if success %}
-        <div class="success-banner" style="margin-top:16px;">
-            <strong>✅ {{ success }}</strong>
-        </div>
-        {% endif %}
+{% set recommendations = {"apply_as_is": "Good to send as it is", "revise_first": "Revise your resume first", "significant_mismatch": "Significant mismatch"} %}
+{% set outcomes = {"pending": "Pending", "got_call": "Got a call", "rejected": "Rejected", "no_response": "No response"} %}
 
-        <div class="card" style="margin-top:20px;">
-            <h2 style="margin-top:0;">Application</h2>
-            <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 12px;">
-                <div><strong>Company:</strong> {{ app.company_name }}</div>
-                <div><strong>Role:</strong> {{ app.position }}</div>
-                <div><strong>Date Applied:</strong> {{ app.date_applied }}</div>
-                <div><strong>Outcome:</strong> {{ app.outcome }}</div>
+{% macro when(ts) %}{% if ts %}<time datetime="{{ ts.isoformat() }}">{{ ts.strftime('%d %b %Y, %H:%M') }}</time>{% endif %}{% endmacro %}
+
+{% block head %}
+{{ super() }}
+<script src="/static/js/resume.js" type="module"></script>
+{% endblock %}
+
+{% block content %}
+<section class="intro">
+    <p class="meta"><a href="/dashboard">Back to the dashboard</a></p>
+    <h1>Resume fit: {{ app.company_name }}</h1>
+    <p>{{ app.position }}{% if app.date_applied %}. Applied {{ app.date_applied }}{% endif %}{% if app.outcome %}. {{ outcomes.get(app.outcome, app.outcome) }}{% endif %}.</p>
+    {% if error %}<p class="notice bad" role="alert">{{ error }}</p>{% endif %}
+    {% if success %}<p class="notice" role="status">{{ success }}</p>{% endif %}
+</section>
+
+{% if latest and latest.status == "failed" %}
+<p class="notice bad">The last check, {{ when(latest.created_at) }}, didn’t finish{% if latest.failure_reason %} ({{ latest.failure_reason | replace('_', ' ') }}){% endif %}.</p>
+{% endif %}
+
+<form method="post" action="/admin/assess-fit">
+    <input type="hidden" name="application_id" value="{{ app.id }}">
+    {% set ready = context and resume_text %}
+    <button type="submit" class="primary" data-busy="Checking. This can take a while…" {% if not ready %}disabled{% endif %}>{{ "Check again" if latest else "Check fit" }}</button>
+    {% if not ready %}<p class="meta">Save the job description and resume below first.</p>{% endif %}
+</form>
+
+<div id="fitResult">
+{% if latest and latest.status == "completed" and latest.assessment %}
+{% include "_fit_result.html" %}
+{% endif %}
+</div>
+
+<section class="section">
+    <h2>Job description and resume</h2>
+    <p>To use a different resume for this application only, change it here.</p>
+    <form method="post" action="/admin/context/{{ app.id }}">
+        <div class="fields">
+            <div class="field full">
+                <label for="jd_text">Job description</label>
+                <textarea id="jd_text" name="jd_text" rows="14" minlength="20" maxlength="30000" required>{{ context.jd_text if context else "" }}</textarea>
             </div>
+            {% include "_resume_field.html" %}
         </div>
+        <button type="submit" data-busy="Saving…">Save changes</button>
+    </form>
+</section>
 
-        <div class="card" style="margin-top:20px;">
-            <h2 style="margin-top:0;">Context</h2>
-            <form method="post" action="/admin/context/{{ app.id }}">
-                <label style="display:block; margin-top:12px;">Industry / Domain</label>
-                <input name="industry" type="text" style="width:100%;" placeholder="e.g. SaaS, Fintech, AI/ML, E-commerce" value="{{ context.industry if context and context.industry else '' }}">
-
-                <label style="display:block; margin-top:12px;">Job Description (JD)</label>
-                <textarea name="jd_text" rows="10" style="width:100%;" required>{{ context.jd_text if context else "" }}</textarea>
-
-                <label style="display:block; margin-top:12px;">Resume Text</label>
-                <textarea name="resume_text" rows="10" style="width:100%;" required>{{ context.resume_text if context else "" }}</textarea>
-
-                <div style="display:flex; gap:12px; margin-top:16px;">
-                    <button type="submit" class="btn">Save Context</button>
-                </div>
-            </form>
-        </div>
-
-        <div class="card" style="margin-top:20px;">
-            <h2 style="margin-top:0;">Assess Fit</h2>
-            <form method="post" action="/admin/assess-fit">
-                <input type="hidden" name="application_id" value="{{ app.id }}">
-                <button type="submit" class="btn" {% if not context %}disabled{% endif %}>Assess Fit</button>
-            </form>
-            {% if latest %}
-            <div style="margin-top:12px;">
-                <div><strong>Latest:</strong> {{ latest.created_at }}</div>
-                <div><strong>Status:</strong> {{ latest.status }}</div>
-                {% if latest.failure_reason %}
-                <div><strong>Failure:</strong> {{ latest.failure_reason }}</div>
-                {% endif %}
-            </div>
-                {% if latest.status == "completed" and latest.assessment %}
-                <div style="margin-top:16px; padding-top:16px; border-top:1px solid rgba(255,255,255,0.1);">
-                    <div style="font-size:34px; font-weight:700; letter-spacing:0.5px;">
-                        {{ latest.total_score }} / 100
-                    </div>
-
-                    <div style="margin-top:8px;">
-                        <strong>Recommendation:</strong>
-                        {% if latest.recommendation == "apply_as_is" %}
-                            Apply as-is
-                        {% elif latest.recommendation == "revise_first" %}
-                            Revise first
-                        {% elif latest.recommendation == "significant_mismatch" %}
-                            Significant mismatch
-                        {% else %}
-                            {{ latest.recommendation }}
-                        {% endif %}
-                    </div>
-
-                    <div style="margin-top:8px;">
-                        <strong>Recommendation Reasoning:</strong>
-                        <div style="margin-top:6px; opacity:0.95;">{{ latest.assessment.recommendation_reasoning }}</div>
-                    </div>
-
-                    <div style="margin-top:16px;">
-                        <h3 style="margin:0 0 10px 0;">Category Breakdown</h3>
-
-                        <div style="margin-top:10px;">
-                            <div><strong>Keyword & Skills Match</strong> — {{ latest.assessment.categories.keyword_skills_match.score }}/30</div>
-                            <ul style="margin:6px 0 0 18px;">
-                                {% for r in latest.assessment.categories.keyword_skills_match.reasons %}
-                                <li>{{ r }}</li>
-                                {% endfor %}
-                            </ul>
-                            <ul style="margin:6px 0 0 18px; opacity:0.95;">
-                                {% for w in latest.assessment.categories.keyword_skills_match.weaknesses %}
-                                <li>{{ w }}</li>
-                                {% endfor %}
-                            </ul>
-                        </div>
-
-                        <div style="margin-top:14px;">
-                            <div><strong>Experience Relevance</strong> — {{ latest.assessment.categories.experience_relevance.score }}/25</div>
-                            <ul style="margin:6px 0 0 18px;">
-                                {% for r in latest.assessment.categories.experience_relevance.reasons %}
-                                <li>{{ r }}</li>
-                                {% endfor %}
-                            </ul>
-                            <ul style="margin:6px 0 0 18px; opacity:0.95;">
-                                {% for w in latest.assessment.categories.experience_relevance.weaknesses %}
-                                <li>{{ w }}</li>
-                                {% endfor %}
-                            </ul>
-                        </div>
-
-                        <div style="margin-top:14px;">
-                            <div><strong>Impact & Quantification</strong> — {{ latest.assessment.categories.impact_quantification.score }}/20</div>
-                            <ul style="margin:6px 0 0 18px;">
-                                {% for r in latest.assessment.categories.impact_quantification.reasons %}
-                                <li>{{ r }}</li>
-                                {% endfor %}
-                            </ul>
-                            <ul style="margin:6px 0 0 18px; opacity:0.95;">
-                                {% for w in latest.assessment.categories.impact_quantification.weaknesses %}
-                                <li>{{ w }}</li>
-                                {% endfor %}
-                            </ul>
-                        </div>
-
-                        <div style="margin-top:14px;">
-                            <div><strong>Structure & Readability</strong> — {{ latest.assessment.categories.structure_readability.score }}/15</div>
-                            <ul style="margin:6px 0 0 18px;">
-                                {% for r in latest.assessment.categories.structure_readability.reasons %}
-                                <li>{{ r }}</li>
-                                {% endfor %}
-                            </ul>
-                            <ul style="margin:6px 0 0 18px; opacity:0.95;">
-                                {% for w in latest.assessment.categories.structure_readability.weaknesses %}
-                                <li>{{ w }}</li>
-                                {% endfor %}
-                            </ul>
-                        </div>
-
-                        <div style="margin-top:14px;">
-                            <div><strong>Customization Signal</strong> — {{ latest.assessment.categories.customization_signal.score }}/10</div>
-                            <ul style="margin:6px 0 0 18px;">
-                                {% for r in latest.assessment.categories.customization_signal.reasons %}
-                                <li>{{ r }}</li>
-                                {% endfor %}
-                            </ul>
-                            <ul style="margin:6px 0 0 18px; opacity:0.95;">
-                                {% for w in latest.assessment.categories.customization_signal.weaknesses %}
-                                <li>{{ w }}</li>
-                                {% endfor %}
-                            </ul>
-                        </div>
-                    </div>
-
-                    <div style="margin-top:16px;">
-                        <h3 style="margin:0 0 10px 0;">Dealbreaker Gaps</h3>
-                        {% if latest.assessment.dealbreaker_gaps and latest.assessment.dealbreaker_gaps|length > 0 %}
-                        <ul style="margin:6px 0 0 18px;">
-                            {% for x in latest.assessment.dealbreaker_gaps %}
-                            <li>{{ x }}</li>
-                            {% endfor %}
-                        </ul>
-                        {% else %}
-                        <div>None</div>
-                        {% endif %}
-                    </div>
-
-                    <div style="margin-top:16px;">
-                        <h3 style="margin:0 0 10px 0;">Missed Opportunities</h3>
-                        {% if latest.assessment.missed_opportunities and latest.assessment.missed_opportunities|length > 0 %}
-                        <ul style="margin:6px 0 0 18px;">
-                            {% for x in latest.assessment.missed_opportunities %}
-                            <li>{{ x }}</li>
-                            {% endfor %}
-                        </ul>
-                        {% else %}
-                        <div>None</div>
-                        {% endif %}
-                    </div>
-
-                    <div style="margin-top:16px;">
-                        <h3 style="margin:0 0 10px 0;">Rewrite Suggestions</h3>
-                        {% if latest.assessment.rewrite_suggestions and latest.assessment.rewrite_suggestions|length > 0 %}
-                        <ol style="margin:6px 0 0 22px;">
-                            {% for x in latest.assessment.rewrite_suggestions %}
-                            <li style="margin-top:6px;">{{ x }}</li>
-                            {% endfor %}
-                        </ol>
-                        {% else %}
-                        <div>None</div>
-                        {% endif %}
-                    </div>
-                </div>
-                {% endif %}
-            {% elif context %}
-            <div style="margin-top:12px;">
-                <div><strong>Status:</strong> not_run</div>
-                <div>This active context has not been assessed yet.</div>
-            </div>
-            {% endif %}
-        </div>
-
-        <div class="card" style="margin-top:20px;">
-            <h2 style="margin-top:0;">History</h2>
-            {% if history and history|length > 0 %}
-            <table style="width:100%; border-collapse: collapse;">
-                <thead>
-                    <tr>
-                        <th style="text-align:left; padding:10px; border-bottom:1px solid rgba(255,255,255,0.1);">#</th>
-                        <th style="text-align:left; padding:10px; border-bottom:1px solid rgba(255,255,255,0.1);">Time</th>
-                        <th style="text-align:left; padding:10px; border-bottom:1px solid rgba(255,255,255,0.1);">Total Score</th>
-                        <th style="text-align:left; padding:10px; border-bottom:1px solid rgba(255,255,255,0.1);">Recommendation</th>
-                        <th style="text-align:left; padding:10px; border-bottom:1px solid rgba(255,255,255,0.1);">Failure</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for row in history %}
-                    <tr>
-                        <td style="padding:10px; border-bottom:1px solid rgba(255,255,255,0.06);">{{ loop.index }}</td>
-                        <td style="padding:10px; border-bottom:1px solid rgba(255,255,255,0.06);">{{ row.created_at }}</td>
-                        <td style="padding:10px; border-bottom:1px solid rgba(255,255,255,0.06);">{{ row.total_score if row.total_score is not none else "" }}</td>
-                        <td style="padding:10px; border-bottom:1px solid rgba(255,255,255,0.06);">
-                            {% if row.recommendation == "apply_as_is" %}
-                                Apply as-is
-                            {% elif row.recommendation == "revise_first" %}
-                                Revise first
-                            {% elif row.recommendation == "significant_mismatch" %}
-                                Significant mismatch
-                            {% else %}
-                                {{ row.recommendation or "" }}
-                            {% endif %}
-                        </td>
-                        <td style="padding:10px; border-bottom:1px solid rgba(255,255,255,0.06);">{{ row.failure_reason or "" }}</td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-            {% else %}
-            <div>No assessments yet.</div>
-            {% endif %}
-        </div>
-    </div>
-</body>
-</html>
+<section class="section">
+    <h2>Past checks</h2>
+    {% if history %}
+    <table>
+        <thead><tr><th>When</th><th>Score</th><th>Result</th></tr></thead>
+        <tbody>
+            {% for row in history %}
+            <tr>
+                <td data-label="When">{{ when(row.created_at) }}</td>
+                <td data-label="Score">{{ "–" if row.failure_reason or row.total_score is none else row.total_score }}</td>
+                <td data-label="Result">{% if row.failure_reason %}Didn’t finish ({{ row.failure_reason | replace('_', ' ') }}){% else %}{{ recommendations.get(row.recommendation, row.recommendation) }}{% endif %}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p>None yet.</p>
+    {% endif %}
+</section>
+{% endblock %}

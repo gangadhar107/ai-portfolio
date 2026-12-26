@@ -1,0 +1,64 @@
+{# One finished check. Needs latest. Also shown on the add application page by private.js. #}
+{% macro points(title, items) %}
+<div class="work-item">
+    <h3>{{ title }}</h3>
+    {% if items %}
+    <ul class="steps">{% for x in items %}<li>{{ x }}</li>{% endfor %}</ul>
+    {% else %}
+    <p>None found.</p>
+    {% endif %}
+</div>
+{% endmacro %}
+
+{% macro skills(title, group) %}
+{% if group %}
+{% set missing = group | rejectattr("found") | map(attribute="skill") | list %}
+<div class="work-item">
+    <h3>{{ title }}: {{ group | length - missing | length }} of {{ group | length }} found</h3>
+    {% if missing %}<p><strong>Missing:</strong> {{ missing | join(", ") }}</p>{% endif %}
+    {% if missing | length < group | length %}
+    <p class="meta">Found: {% for s in group | selectattr("found") %}{{ s.skill }}{% if s.found | lower != s.skill | lower %} (as “{{ s.found }}”){% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</p>
+    {% endif %}
+</div>
+{% endif %}
+{% endmacro %}
+
+{% set result = latest.assessment %}
+<section class="section">
+    <h2>Resume fit: {{ latest.total_score }} out of 100</h2>
+    <p><strong>{{ {"apply_as_is": "Good to send as it is", "revise_first": "Revise your resume first", "significant_mismatch": "Significant mismatch"}.get(latest.recommendation, latest.recommendation) }}.</strong> {{ result.recommendation_reasoning }}</p>
+    <p class="meta">A guide for improving your resume, not the score an employer’s system would give.{% if result.shortened %} The text was long, so the AI read only the first part.{% endif %}</p>
+</section>
+
+{% if result.keywords %}
+<section class="section">
+    <h2>Keywords from the job description</h2>
+    {{ skills("Must have", result.keywords.must_have) }}
+    {{ skills("Nice to have", result.keywords.nice_to_have) }}
+    <p class="meta">Add a missing skill only if you really have it.</p>
+</section>
+{% endif %}
+
+<section class="section">
+    <h2>What to change</h2>
+    {{ points("Dealbreakers", result.dealbreaker_gaps) }}
+    {{ points("Suggested rewrites", result.rewrite_suggestions) }}
+    <p class="meta">AI wrote these. Check that each one is true, and replace any [number] with a real figure.</p>
+    {{ points("Missed opportunities", result.missed_opportunities) }}
+</section>
+
+<section class="section">
+    <h2>How the score adds up</h2>
+    {% for key, label, most in [("keyword_skills_match", "Keywords and skills", 30), ("experience_relevance", "Relevant experience", 25), ("impact_quantification", "Measured results", 20), ("structure_readability", "Structure and readability", 15), ("customization_signal", "Tailored to this job", 10)] %}
+    {% set category = result.categories[key] %}
+    <article class="work-item">
+        <h3>{{ label }}: {{ category.score }} of {{ most }}</h3>
+        {% if result.keywords %}<p class="meta">{{ "Counted from the text" if key in ("keyword_skills_match", "structure_readability") else "Judged by AI" }}</p>{% endif %}
+        {% if category.reasons %}<ul class="steps">{% for x in category.reasons %}<li>{{ x }}</li>{% endfor %}</ul>{% endif %}
+        {% if category.weaknesses %}
+        <p class="meta">To improve</p>
+        <ul class="steps">{% for x in category.weaknesses %}<li>{{ x }}</li>{% endfor %}</ul>
+        {% endif %}
+    </article>
+    {% endfor %}
+</section>

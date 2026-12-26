@@ -1,0 +1,71 @@
+{% extends "site.html" %}
+
+{% block title %}The tracker behind this site, Gangadhar Allam{% endblock %}
+{% block meta_description %}How Gangadhar Allam built a portfolio that shows which job applications lead to a visit, and what that can and can’t prove.{% endblock %}
+
+{% block content %}
+<article class="prose" data-section="case-portfolio" data-order="1">
+    <h1>The tracker behind this site</h1>
+    <p class="lede">
+        You send a job application, you wait, and you have no idea what happened next. I built this site to find out
+        whether anyone opened my portfolio.
+    </p>
+    <p class="meta">
+        Python, FastAPI, PostgreSQL, Groq, Vercel. Runs on free tiers.
+        <a href="https://github.com/gangadhar107/ai-portfolio">Code on GitHub</a>
+    </p>
+
+    <h2>What I wanted to know</h2>
+    <p>
+        I could rewrite my portfolio for weeks when the real problem was that nobody had opened it. So I split each
+        application into three outcomes, because each one needs a different fix:
+    </p>
+    <ul>
+        <li><strong>The link was never opened.</strong> Look at the email, or at where I’m applying.</li>
+        <li><strong>It was opened, but there was no call.</strong> Look at the portfolio, or at how well I fit the role.</li>
+        <li><strong>It was opened and led to a call.</strong> Do more of what I did there.</li>
+    </ul>
+
+    <h2>How it works</h2>
+    <p>
+        Each application gets its own link, ending in a random eight-character code. The first time someone opens it, I
+        get an email. A private dashboard shows who to follow up with, how many applications were viewed and how many
+        led to a call.
+    </p>
+    <p>
+        A second private page sends the application and visit records to a language model, which suggests patterns to look
+        at. If the reply can’t be read or takes too long, the page shows a plain message and everything else still works.
+    </p>
+
+    <h2>What it can’t tell me</h2>
+    <p>
+        An unopened link doesn’t mean the application wasn’t read, because someone may have looked only at my resume. An
+        opened link doesn’t prove a recruiter opened it either: some email scanners
+        open links the way a person would, and links get forwarded. With a small number of applications, a pattern can easily be chance.
+    </p>
+
+    <h2>How I built it</h2>
+    <p>
+        I planned the database and the pages first. Then I described each part to Claude, working in Google’s Antigravity
+        editor, and it wrote the code. I made the design decisions and reviewed what came back. The first version took
+        under 12 hours.
+    </p>
+    <p>
+        Reviewing it later, I found that the login cookie held my actual dashboard password, so anyone who could read the
+        cookie had the password. It now holds a signed token instead.
+    </p>
+
+    <h2 id="records">What it records about you</h2>
+    <p>
+        For every visitor, the site records the pages you open, how long you spend on them, how far you scroll, which
+        contact and outside links you click, the site you came from, your country and your type of device. A cookie
+        links your visits together for up to 13 months. I don’t store your name or IP address.
+    </p>
+    <p>
+        If you came through a link I sent with an application, those visits are recorded against that application. The
+        site also uses Google Analytics.
+    </p>
+
+    <p class="more"><a href="/projects">All projects</a></p>
+</article>
+{% endblock %}

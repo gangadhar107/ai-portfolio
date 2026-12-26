@@ -72,7 +72,7 @@ def insert_context(application_id: int, jd_text: str, resume_text: str, industry
         return int(context_id)
 
 
-def upsert_context(application_id: int, jd_text: str, resume_text: str, industry: str | None = None) -> int:
+def upsert_context(application_id: int, jd_text: str, resume_text: str | None) -> int:
     with get_connection() as conn:
         cur = conn.cursor(row_factory=dict_row)
         try:
@@ -82,11 +82,11 @@ def upsert_context(application_id: int, jd_text: str, resume_text: str, industry
             )
             cur.execute(
                 """
-                INSERT INTO application_context (application_id, jd_text, resume_text, industry, is_active)
-                VALUES (%s, %s, %s, %s, TRUE)
+                INSERT INTO application_context (application_id, jd_text, resume_text, is_active)
+                VALUES (%s, %s, %s, TRUE)
                 RETURNING id
                 """,
-                (application_id, jd_text, resume_text, industry),
+                (application_id, jd_text, resume_text),
             )
             context_id = _fetch_id(cur.fetchone())
             cur.execute(
@@ -96,6 +96,23 @@ def upsert_context(application_id: int, jd_text: str, resume_text: str, industry
             return int(context_id)
         finally:
             cur.close()
+
+
+def set_context_resume(context_id: int, resume_text: str) -> None:
+    with get_cursor() as cur:
+        cur.execute("UPDATE application_context SET resume_text = %s WHERE id = %s", (resume_text, context_id))
+
+
+def get_current_resume() -> dict | None:
+    with get_cursor() as cur:
+        cur.execute("SELECT file_name, resume_text, created_at FROM resumes ORDER BY id DESC LIMIT 1")
+        row = cur.fetchone()
+        return dict(row) if row else None
+
+
+def save_resume(resume_text: str, file_name: str | None) -> None:
+    with get_cursor() as cur:
+        cur.execute("INSERT INTO resumes (resume_text, file_name) VALUES (%s, %s)", (resume_text, file_name))
 
 
 def insert_assessment(
@@ -217,7 +234,7 @@ def get_dashboard_fit_summary() -> list[dict]:
                     COUNT(v.id)::INT AS visit_count,
                     MIN(v.timestamp) AS first_visit
                 FROM ref_codes rc
-                LEFT JOIN visits v ON v.ref_code = rc.ref_code
+                LEFT JOIN visits v ON v.ref_code = rc.ref_code AND NOT v.is_internal
                 GROUP BY rc.application_id
             ) v ON v.application_id = a.id
             LEFT JOIN (

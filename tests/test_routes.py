@@ -199,7 +199,7 @@ class TestContextRoutes:
             follow_redirects=False,
         )
         assert resp.status_code != 500
-        mock_upsert.assert_called_once_with(1, jd, resume, None)
+        mock_upsert.assert_called_once_with(1, jd, resume)
 
 
 # ════════════════════════════════════════════════════════════════════════
@@ -224,21 +224,26 @@ class TestAssessFitRoutes:
         assert body["ok"] is False
         mock_insert.assert_not_called()
 
-    @patch("services.fit.repository.insert_assessment")
-    @patch("services.fit.repository.get_active_context")
-    def test_a1b_industry_required(self, mock_ctx, mock_insert, client, valid_auth_cookie):
-        """A1b: POST assess-fit with blank industry — error, no insert_assessment."""
-        mock_ctx.return_value = {"id": 10, "industry": "   ", "jd_text": "JD", "resume_text": "Resume"}
-        resp = client.post(
-            "/admin/assess-fit",
-            data={"application_id": "1"},
-            cookies={"auth": valid_auth_cookie},
-            follow_redirects=False,
-        )
+    @patch("services.fit.repository.get_current_resume", return_value=None)
+    @patch("services.fit.repository.get_active_context", return_value={"id": 10, "jd_text": "JD", "resume_text": None})
+    def test_a1b_resume_required(self, mock_ctx, mock_resume, client, valid_auth_cookie):
+        """A1b: a job description saved before there's a resume can't be checked yet."""
+        resp = client.post("/admin/assess-fit", data={"application_id": "1"}, cookies={"auth": valid_auth_cookie})
         assert resp.status_code == 400
-        body = resp.json()
-        assert "Industry / Domain is required" in (body.get("error") or "")
-        mock_insert.assert_not_called()
+        assert resp.json()["message"] == "Save your resume first"
+
+    @patch("services.fit.repository.update_assessment_status")
+    @patch("services.fit.repository.insert_assessment", return_value=1)
+    @patch("services.fit.repository.set_context_resume")
+    @patch("services.fit.repository.get_current_resume", return_value={"resume_text": "My resume"})
+    @patch("services.fit.repository.get_active_context", return_value={"id": 10, "jd_text": "JD", "resume_text": None})
+    def test_a1c_uses_and_keeps_current_resume(self, mock_ctx, mock_resume, mock_set, mock_insert, mock_status, client, valid_auth_cookie):
+        """A1c: the current resume is used, and kept with the application."""
+        with patch("services.fit.evaluator.evaluate_fit", return_value={"total_score": 50, "recommendation": "revise_first"}) as evaluate:
+            resp = client.post("/admin/assess-fit", data={"application_id": "1"}, cookies={"auth": valid_auth_cookie})
+        assert resp.status_code == 200
+        evaluate.assert_called_once_with("JD", "My resume")
+        mock_set.assert_called_once_with(10, "My resume")
 
     @patch("services.fit.repository.update_assessment_status")
     @patch("services.fit.repository.insert_assessment", return_value=1)
@@ -477,3 +482,99 @@ class TestDashboardRoutes:
         data = _extract_json_data(resp.text)
         row = data[0]
         assert row["has_active_context"] is False
+
+
+# ════════════════════════════════════════════════════════════════════════
+# PRIVATE PAGES IN A BROWSER
+# ════════════════════════════════════════════════════════════════════════
+
+
+class TestPrivatePages:
+
+    @pytest.mark.parametrize("stored", ["Founder's Office & R&D", "Founder&#x27;s Office &amp; R&amp;D"])
+    def test_p1_names_show_as_typed(self, stored, client, valid_auth_cookie):
+        """P1: old rows (stored escaped) and new rows both show normally."""
+        with patch("services.fit.repository.get_dashboard_fit_summary", return_value=[{**_make_app_row(), "position": stored}]), \
+                patch("routers.intelligence.get_cached_insights", return_value=[]):
+            resp = client.get("/dashboard", cookies={"auth": valid_auth_cookie})
+        assert _extract_json_data(resp.text)[0]["position"] == "Founder's Office & R&D"
+
+    def test_p2_new_names_are_stored_as_typed(self, client, valid_auth_cookie):
+        """P2: an apostrophe is saved as an apostrophe."""
+        with patch("routers.tracking.save_application", return_value={"ref_link": "x"}) as save:
+            client.post("/admin/application", data={"company_name": "Dr. Reddy's", "position": "Analyst"},
+                        cookies={"auth": valid_auth_cookie})
+        assert save.call_args[0][0] == "Dr. Reddy's"
+
+    @pytest.mark.parametrize("status, result, shown", [
+        (200, {"ok": True}, "success="),
+        (400, {"ok": False, "error": "No active context saved"}, "error=No%20active%20context"),
+        (500, {"ok": False, "error": "api_error"}, "error=The%20fit%20check"),
+    ])
+    def test_p3_assess_fit_returns_to_the_page(self, status, result, shown, client, valid_auth_cookie):
+        """P3: pressing the button in a browser goes back to the page, not to raw data."""
+        with patch("routers.tracking._run_assessment", return_value=(status, result)):
+            resp = client.post("/admin/assess-fit", data={"application_id": "7"}, headers={"accept": "text/html"},
+                               cookies={"auth": valid_auth_cookie}, follow_redirects=False)
+        assert resp.status_code == 303
+        assert resp.headers["location"].startswith("/admin/context/7?" + shown)
+
+    @pytest.mark.parametrize("path", ["/admin", "/dashboard", "/visitors", "/insights"])
+    def test_p4_same_menu_and_no_tracking(self, path, client, valid_auth_cookie):
+        """P4: every private page links to the others and is never tracked."""
+        with patch("services.fit.repository.get_dashboard_fit_summary", return_value=[]):
+            text = client.get(path, cookies={"auth": valid_auth_cookie}).text
+        for link in ("/admin", "/dashboard", "/visitors", "/insights"):
+            assert f'<a href="{link}"' in text
+        assert "track.js" not in text
+        assert "track.js" not in client.get(path).text
+
+    @pytest.mark.parametrize("channel, name, role", [
+        ("portal_apply", None, None),
+        ("linkedin_job", None, None),
+        ("", None, None),
+        ("referral", "Asha", "hiring_manager"),
+        ("cold_founder_email", "Asha", "founder"),
+        ("hr_email", "Asha", "hr"),
+    ])
+    def test_p5_contact_is_kept_only_when_there_is_one(self, channel, name, role, client, valid_auth_cookie):
+        """P5: the contact saved depends on how the application was made."""
+        with patch("routers.tracking.save_application", return_value={"ref_link": "x"}) as save:
+            client.post("/admin/application", cookies={"auth": valid_auth_cookie}, data={
+                "company_name": "Acme", "position": "Analyst", "outreach_channel": channel,
+                "person_name": "Asha", "contact_person": "hiring_manager"})
+        assert save.call_args[0][2] == name
+        assert save.call_args[1]["contact_person"] == role
+
+    def test_p6_job_description_is_saved_with_the_resume(self, client, valid_auth_cookie):
+        """P6: one form saves the application, the full job description and the resume used."""
+        jd = "We need SQL and dbt. " * 5
+        with patch("routers.tracking.save_application", return_value={"id": 7, "ref_link": "x"}), \
+                patch("services.fit.repository.get_current_resume", return_value={"resume_text": "My resume", "file_name": "cv.pdf"}), \
+                patch("services.fit.repository.upsert_context") as upsert:
+            resp = client.post("/admin/application", cookies={"auth": valid_auth_cookie},
+                               data={"company_name": "Acme", "position": "Analyst", "jd_text": jd})
+        upsert.assert_called_once_with(7, jd.strip(), "My resume")
+        assert 'data-application="7"' in resp.text
+
+    def test_p7_nothing_typed_is_lost_on_an_error(self, client, valid_auth_cookie):
+        """P7: a failed save gives the form back as it was, including the job description."""
+        with patch("routers.tracking.save_application", side_effect=RuntimeError("secret detail")):
+            resp = client.post("/admin/application", cookies={"auth": valid_auth_cookie}, data={
+                "company_name": "Acme", "position": "Analyst", "outreach_channel": "referral",
+                "jd_text": "A long job description that took a while to find"})
+        assert "A long job description that took a while to find" in resp.text
+        assert '<option value="referral" selected>' in resp.text
+        assert "secret detail" not in resp.text
+
+    def test_p8_saving_the_resume_goes_back_to_the_form(self, client, valid_auth_cookie):
+        """P8: after saving, the application form opens and says it worked."""
+        resume = {"resume_text": "My resume", "file_name": "cv.pdf"}
+        with patch("services.fit.repository.save_resume") as save, \
+                patch("services.fit.repository.get_current_resume", return_value=resume):
+            resp = client.post("/admin/resume", cookies={"auth": valid_auth_cookie}, follow_redirects=False,
+                               data={"resume_text": "A resume that is long enough", "file_name": "cv.pdf"})
+            page = client.get(resp.headers["location"], cookies={"auth": valid_auth_cookie}).text
+        save.assert_called_once_with("A resume that is long enough", "cv.pdf")
+        assert 'action="/admin/application"' in page
+        assert "Resume saved" in page

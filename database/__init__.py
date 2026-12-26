@@ -27,7 +27,7 @@ def get_connection():
     """
     conn = None
     try:
-        conn = psycopg.connect(DATABASE_URL)
+        conn = psycopg.connect(DATABASE_URL, connect_timeout=10)
         yield conn
         conn.commit()
     except Exception:
