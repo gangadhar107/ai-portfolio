@@ -501,7 +501,7 @@ class TestPrivatePages:
 
     def test_p2_new_names_are_stored_as_typed(self, client, valid_auth_cookie):
         """P2: an apostrophe is saved as an apostrophe."""
-        with patch("routers.tracking.save_application", return_value={"ref_link": "x"}) as save:
+        with patch("routers.tracking.save_application", return_value={"id": 7, "ref_link": "x"}) as save:
             client.post("/admin/application", data={"company_name": "Dr. Reddy's", "position": "Analyst"},
                         cookies={"auth": valid_auth_cookie})
         assert save.call_args[0][0] == "Dr. Reddy's"
@@ -539,7 +539,7 @@ class TestPrivatePages:
     ])
     def test_p5_contact_is_kept_only_when_there_is_one(self, channel, name, role, client, valid_auth_cookie):
         """P5: the contact saved depends on how the application was made."""
-        with patch("routers.tracking.save_application", return_value={"ref_link": "x"}) as save:
+        with patch("routers.tracking.save_application", return_value={"id": 7, "ref_link": "x"}) as save:
             client.post("/admin/application", cookies={"auth": valid_auth_cookie}, data={
                 "company_name": "Acme", "position": "Analyst", "outreach_channel": channel,
                 "person_name": "Asha", "contact_person": "hiring_manager"})
@@ -552,10 +552,35 @@ class TestPrivatePages:
         with patch("routers.tracking.save_application", return_value={"id": 7, "ref_link": "x"}), \
                 patch("services.fit.repository.get_current_resume", return_value={"resume_text": "My resume", "file_name": "cv.pdf"}), \
                 patch("services.fit.repository.upsert_context") as upsert:
-            resp = client.post("/admin/application", cookies={"auth": valid_auth_cookie},
+            resp = client.post("/admin/application", cookies={"auth": valid_auth_cookie}, follow_redirects=False,
                                data={"company_name": "Acme", "position": "Analyst", "jd_text": jd})
         upsert.assert_called_once_with(7, jd.strip(), "My resume")
-        assert 'data-application="7"' in resp.text
+        # A redirect, so reloading can't save it twice.
+        assert (resp.status_code, resp.headers["location"]) == (303, "/admin?saved=7")
+
+    def test_p6b_a_job_description_that_fails_to_save_is_reported(self, client, valid_auth_cookie):
+        with patch("routers.tracking.save_application", return_value={"id": 7, "ref_link": "x"}), \
+                patch("services.fit.repository.upsert_context", side_effect=RuntimeError):
+            resp = client.post("/admin/application", cookies={"auth": valid_auth_cookie}, follow_redirects=False,
+                               data={"company_name": "Acme", "position": "Analyst", "jd_text": "We need SQL. " * 5})
+        assert resp.headers["location"] == "/admin?saved=7&jd=failed"
+
+    @pytest.mark.parametrize("status, context, query, shown, not_shown", [
+        ("not_run", {"id": 1}, "", 'data-application="7"', "See the fit check"),
+        ("completed", {"id": 1}, "", "See the fit check", 'data-application="7"'),
+        ("not_run", None, "&jd=failed", "job description wasn’t saved", 'data-application="7"'),
+        ("not_run", None, "", "Application saved", "job description wasn’t saved"),
+    ])
+    def test_p6c_the_saved_application_is_shown(self, status, context, query, shown, not_shown, client, valid_auth_cookie):
+        """P6c: the page shows the link, and only starts a check that hasn't been run."""
+        app = {"company_name": "Acme", "position": "Analyst", "ref_code": "abc123", "assessment_status": status}
+        with patch("services.fit.repository.get_application", return_value=app), \
+                patch("services.fit.repository.get_active_context", return_value=context), \
+                patch("services.fit.repository.get_current_resume", return_value={"resume_text": "x", "file_name": "cv.pdf"}):
+            text = client.get("/admin?saved=7" + query, cookies={"auth": valid_auth_cookie}).text
+        assert "/?ref=abc123" in text
+        assert shown in text
+        assert not_shown not in text
 
     def test_p7_nothing_typed_is_lost_on_an_error(self, client, valid_auth_cookie):
         """P7: a failed save gives the form back as it was, including the job description."""

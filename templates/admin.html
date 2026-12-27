@@ -34,17 +34,20 @@
             <span>{{ result.ref_link }}</span>
             <button type="button" id="refLink" data-link="{{ result.ref_link }}">Copy link</button>
         </div>
-        {% if jd_given and not jd_saved %}
+        {% if jd_failed and not jd_saved %}
         <p>The job description wasn’t saved. <a href="/admin/context/{{ result.id }}">Add it again</a></p>
         {% elif jd_saved and not resume %}
         <p>The job description is saved. <a href="/admin/resume">Add your resume</a> to check the fit.</p>
+        {% elif checked %}
+        <p><a href="/admin/context/{{ result.id }}">See the fit check</a></p>
         {% elif jd_saved %}
         <p id="fitStatus" data-application="{{ result.id }}" role="status">Checking your resume against the job description…</p>
         {% endif %}
     </div>
     <div id="fitResult"></div>
     {% endif %}
-    {% if error %}<p class="notice bad" role="alert"><strong>The application wasn’t saved.</strong> {{ error }}</p>{% endif %}
+    {% if saved_not_shown %}<p class="notice" role="status">The application was saved, but it couldn’t be shown here. Its link is on the <a href="/dashboard">dashboard</a>.</p>{% endif %}
+    {% if error %}<p class="notice bad" role="alert" data-page-url="/admin"><strong>The application wasn’t saved.</strong> {{ error }}</p>{% endif %}
 
     {% if result %}<h2 class="next">Add another application</h2>{% endif %}
     <form method="post" action="/admin/application">

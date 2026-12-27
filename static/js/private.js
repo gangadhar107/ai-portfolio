@@ -1,5 +1,10 @@
 /* Shared by the private pages. */
 
+// An error shown in reply to a form takes the address of the form's own page. Otherwise
+// reloading or going back to it makes the browser ask to send the form again.
+const formError = document.querySelector("[data-page-url]");
+if (formError) history.replaceState(null, "", formError.dataset.pageUrl);
+
 // Show times in the owner's own time zone.
 function showLocalTimes(root) {
     root.querySelectorAll("time[datetime*='T']").forEach((t) => {

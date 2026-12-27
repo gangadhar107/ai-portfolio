@@ -363,8 +363,8 @@ def generate_ref_endpoint(
 # ─── Admin Routes ───
 
 @router.get("/admin", response_class=HTMLResponse)
-async def admin_page(request: Request):
-    """Private admin page — application submission form."""
+def admin_page(request: Request, saved: str = "", jd: str = ""):
+    """Private admin page: the application form, and the application just saved."""
     if not is_logged_in(request):
         return templates.TemplateResponse(request, "admin_login.html", {
             "redirect_to": "/admin"
@@ -372,7 +372,32 @@ async def admin_page(request: Request):
     return templates.TemplateResponse(request, "admin.html", {
         "resume": _current_resume(),
         "resume_saved": "resume_saved" in request.query_params,
+        "jd_failed": jd == "failed",
+        **(_saved_application(int(saved)) if re.fullmatch(r"[0-9]{1,9}", saved) else {}),
     })
+
+
+def _saved_application(application_id: int) -> dict:
+    """What the page shows about an application after saving it."""
+    from services.fit.repository import get_active_context, get_application
+    try:
+        app = get_application(application_id)
+        if not app:
+            return {}
+        return {
+            "result": {
+                "id": application_id,
+                "company_name": html.unescape(app["company_name"]),
+                "position": html.unescape(app["position"]),
+                "ref_link": f"{BASE_URL}/?ref={app['ref_code']}",
+            },
+            "jd_saved": get_active_context(application_id) is not None,
+            # Reloading the page must not run the check again.
+            "checked": (app["assessment_status"] or "not_run") != "not_run",
+        }
+    except Exception as e:
+        print(f"[Admin] Couldn't load the saved application: {type(e).__name__}: {e}")
+        return {"saved_not_shown": True}
 
 
 def _current_resume() -> dict | None:
@@ -476,7 +501,7 @@ def submit_application(
     role_category: str = Form(""),
     jd_text: str = Form(""),
 ):
-    """Save a new application with its job description, and show its link."""
+    """Save a new application with its job description, then go to a page that shows its link."""
     if not is_logged_in(request):
         raise HTTPException(status_code=403, detail="Access denied")
 
@@ -513,21 +538,17 @@ def submit_application(
             "error": e.detail if isinstance(e, HTTPException) else "Something went wrong. Try again.",
         })
 
-    jd_saved = False
+    page = f"/admin?saved={result['id']}"
     if jd:
         # The application and its link are already safe, whatever happens here.
         from services.fit.repository import upsert_context
         try:
             upsert_context(result["id"], jd, resume["resume_text"] if resume else None)
-            jd_saved = True
         except Exception as e:
             print(f"[Admin] Failed to save job description: {type(e).__name__}: {e}")
-    return templates.TemplateResponse(request, "admin.html", {
-        "resume": resume,
-        "result": result,
-        "jd_given": bool(jd),
-        "jd_saved": jd_saved,
-    })
+            page += "&jd=failed"
+    # A redirect, so reloading or going back can't save the application twice.
+    return RedirectResponse(url=page, status_code=303)
 
 
 # ─── Dashboard Routes ───
