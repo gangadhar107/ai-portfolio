@@ -64,14 +64,71 @@ def test_keywords_are_checked_in_the_resume_not_taken_from_the_ai():
     result, _ = check()
     found = {s["skill"]: s["found"] for s in result["keywords"]["must_have"]}
     assert found == {"SQL": "SQL", "dbt": None, "A/B testing": "split testing", "Looker dashboards": "Looker dashboards"}
-    # 3 of 4 must-haves (2 points each) and 1 of 1 nice-to-haves: 7 of 9
-    assert result["categories"]["keyword_skills_match"]["score"] == round(30 * 7 / 9)
+    # 3 of 4 must-haves for 20 points, and 1 of 1 nice-to-haves for 10
+    assert result["categories"]["keyword_skills_match"]["score"] == 25
 
 
 def test_skills_the_job_never_mentions_are_dropped():
     result, _ = check(must_have=[skill("SQL"), skill("Kubernetes")], nice_to_have=[skill("sql")])
     assert [s["skill"] for s in result["keywords"]["must_have"]] == ["SQL"]
     assert result["keywords"]["nice_to_have"] == []
+
+
+POST = """Summary
+Join a team that loves data.
+Responsibilities
+Work with testers on UAT
+Minimum Qualifications
+Good SQL skills
+Reports in Excel
+**Preferred Qualifications:**
+Python scripting, Kafka or Linux
+Familiarity with UAT
+Benefits
+Free Tableau lessons
+"""
+
+
+def test_headings_decide_what_is_required():
+    listed = [skill("SQL"), skill("Kafka"), skill("Linux/Unix", "Linux"), skill("UAT"), skill("Tableau")]
+    must, nice = evaluator.sort_by_heading(listed, [skill("Excel"), skill("Python")], POST)
+    # Tableau is under neither heading, so it stays where the AI put it.
+    assert [s["skill"] for s in must] == ["SQL", "Tableau", "Excel"]
+    assert [s["skill"] for s in nice] == ["Kafka", "Linux/Unix", "UAT", "Python"]
+
+
+@pytest.mark.parametrize("line, section", [
+    ("Nice to have: dbt", "preferred"), ("Good-to-have skills", "preferred"), ("Bonus points if you have", "preferred"),
+    ("Requirements:", "required"), ("Skills & Experience", "required"), ("What you\u2019ll need", "required"),
+    ("Experience with Tableau is preferred", "other"), ("Preferred candidates live in Pune", "other"),
+])
+def test_heading_lines(line, section):
+    assert "dbt" in evaluator.jd_sections(f"Intro\n{line}\ndbt")[section]
+
+
+def test_no_headings_keeps_the_ai_choice():
+    must, nice = [skill("SQL")], [skill("dbt")]
+    assert evaluator.sort_by_heading(must, nice, "We use SQL and dbt every day.") == (must, nice)
+
+
+def test_preferred_skills_are_not_dealbreakers():
+    must, nice = [{"skill": "SQL"}], [{"skill": "Kafka"}, {"skill": "Linux/Unix"}]
+    gaps = ["No Kafka", "Unix command line", "Weak SQL for Kafka data", "No degree"]
+    assert evaluator.required_gaps(gaps, must, nice) == ["Weak SQL for Kafka data", "No degree"]
+
+
+def test_the_same_skill_counts_once_and_soft_skills_do_not_count():
+    jd = "Communication, analytical mindset, Python, Python scripting, API integrations, UAT processes, SQL, SQL Server"
+    listed = [skill(name) for name in jd.split(", ")] + [skill("API integration")]
+    checked = evaluator.check_skills(listed, jd, "Python and UAT", set())
+    assert [(s["skill"], s["found"]) for s in checked] == [
+        ("Python", "Python"), ("API integrations", None), ("UAT processes", "UAT"), ("SQL", None), ("SQL Server", None)]
+
+
+def test_a_long_wish_list_does_not_drown_out_the_requirements():
+    must, nice = [{"skill": "SQL", "found": "SQL"}], [{"skill": str(n), "found": None} for n in range(15)]
+    assert evaluator._score_keywords(must, nice)["score"] == 20
+    assert evaluator._score_keywords(must, [])["score"] == 30
 
 
 def test_total_is_the_sum_and_scores_stay_in_range():
