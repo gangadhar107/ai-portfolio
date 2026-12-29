@@ -150,11 +150,16 @@ def required_gaps(gaps: list[str], must: list[dict], nice: list[dict]) -> list[s
     return [gap for gap in gaps if names_one(gap, must) or not names_one(gap, nice)]
 
 
-# Words that don't change which skill is meant: "Python scripting" is Python.
-_FILLER = re.compile(r"\s+(?:tools?|scripting|programming|skills?|experience|knowledge|process(?:es)?)$", re.I)
+# Words that don't change which skill is meant: "strong SQL" is SQL, "Python scripting" is Python.
+_FILLER = re.compile(
+    r"^(?:(?:strong|solid|good|basic|advanced|hands[ -]on|proficien(?:t|cy) (?:in|with)|familiarity with"
+    r"|(?:working )?knowledge of|experience (?:in|with))\s+)+"
+    r"|(?:\s+(?:tools?|scripting|programming|coding|skills?|experience|knowledge|concepts|process(?:es)?|for analysis))+$",
+    re.I)
+# Not keywords a resume can be searched for: soft skills and years of experience.
 _SOFT_SKILL = re.compile(
     r"\b(?:communicat\w+|mindset|teamwork|team player|leadership|curiosity|interpersonal|problem[ -]solving"
-    r"|analytical (?:thinking|skills?|mind)|attention to detail)\b", re.I)
+    r"|analytical (?:thinking|skills?|mind)|attention to detail|ownership|grit|continuous learning|years?)\b", re.I)
 
 
 def check_skills(skills: list[dict], jd: str, resume: str, seen: set[str]) -> list[dict]:

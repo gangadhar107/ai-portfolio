@@ -125,6 +125,14 @@ def test_the_same_skill_counts_once_and_soft_skills_do_not_count():
         ("Python", "Python"), ("API integrations", None), ("UAT processes", "UAT"), ("SQL", None), ("SQL Server", None)]
 
 
+def test_words_around_a_skill_do_not_hide_it():
+    jd = ("Hands-on SQL, Python for analysis, python coding experience, strong dbt skills, Visual Basic, "
+          "1–2 years experience, Boundary-less ownership, grit, continuous learning")
+    checked = evaluator.check_skills([skill(name) for name in jd.split(", ")], jd, "SQL and Python", set())
+    assert [(s["skill"], s["found"]) for s in checked] == [
+        ("Hands-on SQL", "SQL"), ("Python for analysis", "Python"), ("strong dbt skills", None), ("Visual Basic", None)]
+
+
 def test_a_long_wish_list_does_not_drown_out_the_requirements():
     must, nice = [{"skill": "SQL", "found": "SQL"}], [{"skill": str(n), "found": None} for n in range(15)]
     assert evaluator._score_keywords(must, nice)["score"] == 20
