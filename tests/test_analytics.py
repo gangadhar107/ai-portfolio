@@ -56,6 +56,15 @@ def test_login_stops_tracking_this_browser_for_over_a_year(client):
     assert "SameSite=lax" in cookie
 
 
+@pytest.mark.parametrize("owner_cookie, asked", [("", True), ("; portfolio_owner=true", False)])
+def test_a_browser_that_is_set_up_is_not_asked_again(client, valid_auth_cookie, owner_cookie, asked):
+    with patch("routers.analytics._load_sessions", return_value=[]), \
+         patch("routers.analytics.recent_logins", return_value=[]):
+        text = client.get("/visitors", headers={"cookie": f"auth={valid_auth_cookie}{owner_cookie}"}).text
+    assert ("/visitors/this-browser" in text) is asked
+    assert ("This browser is set up" in text) is not asked
+
+
 def test_visitors_page_needs_login(client):
     with patch("routers.analytics._load_sessions") as load:
         assert "password" in client.get("/visitors").text

@@ -23,16 +23,18 @@
     <h2>This browser</h2>
     <p>
         {% if ignored %}
-        Your visits from this browser aren’t recorded.
+        This browser is set up. Your visits from it aren’t recorded, and there’s nothing more to do here.
         {% else %}
         Your visits from this browser are being recorded.
         {% endif %}
         Each browser is separate, so log in once on every phone, laptop and browser you use.
     </p>
+    {% if not ignored %}
     <form method="post" action="/visitors/this-browser">
-        <input type="hidden" name="ignore" value="{{ 'false' if ignored else 'true' }}">
-        <button type="submit">{{ 'Record this browser, for testing' if ignored else 'Stop recording this browser' }}</button>
+        <input type="hidden" name="ignore" value="true">
+        <button type="submit">Stop recording this browser</button>
     </form>
+    {% endif %}
 </section>
 
 <section class="section">
